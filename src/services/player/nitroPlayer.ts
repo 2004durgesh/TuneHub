@@ -21,7 +21,16 @@ export async function setupPlayer(): Promise<void> {
 // Transport controls (thin wrappers)
 // ---------------------------------------------------------------------------
 
+/**
+ * A failed track (or a finished queue) leaves the player idle, where play() alone does nothing:
+ * after hours in the background a song looked stuck until another one was picked. So a stopped
+ * track is reloaded where it stopped before playing.
+ */
 export async function play(): Promise<void> {
+  const { currentState, currentTrack, currentPosition } = await TrackPlayer.getState();
+  if (currentState === 'stopped' && currentTrack) {
+    await loadNowPlayingAt(currentTrack.id, currentPosition);
+  }
   await TrackPlayer.play();
 }
 
@@ -130,19 +139,28 @@ export async function restoreNowPlaying(
     };
   }
   if (!trackId) return null;
+  const loaded = await loadNowPlayingAt(trackId, position);
+  if (!loaded) return null;
+  const { track, start } = loaded;
+  return { song: trackToSong(track), position: start, duration: track.duration, state: 'paused' };
+}
 
+/**
+ * Loads the now-playing playlist at `trackId`, paused, and seeks to `position`; a track that had
+ * (nearly) finished starts over. Returns the track and where it starts, or null when it's gone.
+ */
+async function loadNowPlayingAt(trackId: string, position: number) {
   const playlist = PlayerQueue.getAllPlaylists().find((p) => p.name === NOW_PLAYING_NAME);
   const index = playlist ? playlist.tracks.findIndex((track) => track.id === trackId) : -1;
   if (!playlist || index < 0) return null;
   const track = playlist.tracks[index];
 
   nowPlayingId = playlist.id;
-  // Loads without playing: only playNow starts playback.
+  // Loading prepares without playing: only play() starts playback.
   await PlayerQueue.loadPlaylist(playlist.id, index);
-  // A track that had (nearly) finished starts over.
   const start = position < track.duration - 5 ? position : 0;
   if (start > 0) await TrackPlayer.seek(start);
-  return { song: trackToSong(track), position: start, duration: track.duration, state: 'paused' };
+  return { track, start };
 }
 
 /**

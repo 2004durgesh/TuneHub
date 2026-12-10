@@ -247,6 +247,10 @@ Other UI building blocks:
   of its end starts over). If the player already has a track — the JS restarted (reload, OTA)
   while it kept playing — it adopts that one instead. Loading prepares ExoPlayer, which buffers the
   stream from the saved position on every cold start.
+- nitro's `TrackPlayer.play()` is a bare `exo.play()`, a no-op when ExoPlayer is idle (after three
+  failed loads in a row with nothing playing, nitro stops retrying) or ended — Play looked dead
+  until another song was picked. The service's `play()` reloads a `stopped` track where it stopped
+  (`loadNowPlayingAt`, shared with the restore) before playing; that drops play-next/up-next.
 - nitro-player (≤ 1.7.0-alpha.6) saves Android playlist artwork as its variant's `toString()`,
   `Second(value=<url>)`, nested once per save, so every track read back from disk (restored queue,
   user playlists) carries it. `trackToSong` unwraps it; the native side (media notification) still
