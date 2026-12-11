@@ -1,28 +1,35 @@
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-
-import { AppIcon } from '@/components/app-icon';
-import { Artwork } from '@/components/Artwork';
-import { DownloadAllButton } from '@/components/DownloadAllButton';
-import { SONG_ROW_HEIGHT, SongRow } from '@/components/SongRow';
-import { LazyList } from '@/components/native/LazyList';
-import { ErrorState } from '@/components/states/ErrorState';
-import { useMiniPlayerInset } from '@/hooks/useMiniPlayerPlacement';
-import { playSongs, useCurrentSongId } from '@/hooks/usePlayer';
-import { getPlaylist, removeSongFromPlaylist, renamePlaylist } from '@/services/player/playerQueue';
-import { trackToSong } from '@/services/player/trackAdapter';
-import { colors, spacing, typography } from '@/theme';
-import type { Song } from '@/types';
-
 import type { Playlist } from 'react-native-nitro-player';
 
+import { CollectionHeader } from '@/components/collection/CollectionHeader';
+import { collectionMeta, downloadedOnly, shuffled } from '@/components/collection/collectionUtils';
+import { type AddingState, CollectionView } from '@/components/collection/CollectionView';
+import { PlaylistNameSheet, promptPlaylistName } from '@/components/collection/PlaylistNameSheet';
+import { ThemedIconButton } from '@/components/native/button/ThemedIconButton';
+import { EmptyState } from '@/components/states/EmptyState';
+import { ErrorState } from '@/components/states/ErrorState';
+import { useOnline } from '@/hooks/useOnline';
+import { playSongs } from '@/hooks/usePlayer';
+import {
+  deletePlaylist,
+  getPlaylist,
+  removeSongFromPlaylist,
+  renamePlaylist,
+} from '@/services/player/playerQueue';
+import { trackToSong } from '@/services/player/trackAdapter';
+import type { Song } from '@/types';
+
+const SCREEN_OPTIONS = { title: '', headerTransparent: true, headerBackTitle: '' };
+
+/** One of your playlists (saved on this device). */
 export default function PlaylistDetailScreen() {
   const { id = '' } = useLocalSearchParams<{ id: string }>();
   const { top } = useSafeAreaInsets();
-  const miniPlayerInset = useMiniPlayerInset();
-  const currentSongId = useCurrentSongId();
+  const router = useRouter();
+  const online = useOnline();
 
   // A synchronous native read, so it happens during render instead of in an effect.
   const [loaded, setLoaded] = useState<{ id: string; playlist: Playlist | null }>(() => ({
@@ -33,124 +40,123 @@ export default function PlaylistDetailScreen() {
   const playlist = loaded.playlist;
   const load = () => setLoaded({ id, playlist: getPlaylist(id) });
 
-  const songs: Song[] = playlist?.tracks.map(trackToSong) ?? [];
+  const [adding, setAdding] = useState<AddingState>(null);
+  const [renaming, setRenaming] = useState(false);
 
-  const handleSongPress = (song: Song, index: number) => {
-    void playSongs(songs, index);
-  };
+  if (!playlist) {
+    return (
+      <>
+        <Stack.Screen options={SCREEN_OPTIONS} />
+        <ErrorState
+          title="This playlist is gone"
+          message="It was deleted on this device."
+          secondary={{ label: 'Go back', onPress: () => router.back() }}
+        />
+      </>
+    );
+  }
 
-  const handleRemove = (song: Song) => {
-    Alert.alert('Remove song', `Remove "${song.title}" from playlist?`, [
-      { text: 'Cancel', style: 'cancel' },
+  const songs: Song[] = playlist.tracks.map(trackToSong);
+  const artworkUrl = playlist.artwork ?? songs[0]?.artworkUrl ?? '';
+
+  const rename = (name: string) => void renamePlaylist(id, name).then(load);
+
+  const handleOptions = () => {
+    Alert.alert(playlist.name, undefined, [
       {
-        text: 'Remove',
-        style: 'destructive',
-        onPress: async () => {
-          await removeSongFromPlaylist(id, song.id);
-          load();
+        text: 'Rename',
+        onPress: () => {
+          if (!promptPlaylistName('Rename playlist', playlist.name, rename)) setRenaming(true);
         },
       },
+      {
+        text: 'Delete playlist',
+        style: 'destructive',
+        onPress: () =>
+          Alert.alert('Delete Playlist', `Delete "${playlist.name}"? This cannot be undone.`, [
+            { text: 'Cancel', style: 'cancel' },
+            {
+              text: 'Delete',
+              style: 'destructive',
+              onPress: () => void deletePlaylist(id).then(() => router.back()),
+            },
+          ]),
+      },
+      { text: 'Cancel', style: 'cancel' },
     ]);
   };
 
-  const handleRename = () => {
-    Alert.prompt(
-      'Rename playlist',
-      'Enter new name',
-      async (newName) => {
-        if (newName?.trim()) {
-          await renamePlaylist(id, newName.trim());
-          load();
-        }
+  // The row menu offers removing it from this playlist first, then the usual song menu.
+  const handleMenu = (song: Song, openMenu: () => void) => {
+    Alert.alert(song.title, undefined, [
+      {
+        text: 'Remove from playlist',
+        style: 'destructive',
+        onPress: () => void removeSongFromPlaylist(id, song.id).then(load),
       },
-      'plain-text',
-      playlist?.name ?? '',
-    );
+      { text: 'More options', onPress: openMenu },
+      { text: 'Cancel', style: 'cancel' },
+    ]);
   };
 
-  if (!playlist) return <ErrorState message="Playlist not found" onRetry={load} />;
+  const playable = (): Song[] => (online ? songs : downloadedOnly(songs));
+
+  const handlePlay = (song?: Song) => {
+    const list = playable();
+    if (list.length === 0) return;
+    const index = song ? list.findIndex((s) => s.id === song.id) : 0;
+    void playSongs(list, Math.max(index, 0));
+  };
+
+  const screenOptions = {
+    ...SCREEN_OPTIONS,
+    headerRight: () => (
+      <ThemedIconButton icon="more" label="Playlist options" onPress={handleOptions} size={44} />
+    ),
+  };
 
   return (
     <>
-      <Stack.Screen
-        options={{
-          title: '',
-          headerTransparent: true,
-          headerBackTitle: '',
-          headerRight: () => (
-            <Pressable onPress={handleRename} hitSlop={8}>
-              <AppIcon name="more" size={22} color={colors.text} />
-            </Pressable>
-          ),
-        }}
-      />
-      <LazyList
-        data={songs}
-        estimatedItemSize={SONG_ROW_HEIGHT}
-        keyExtractor={(s) => s.id}
-        bottomInset={spacing.xxl + miniPlayerInset}
-        header={
-          <View style={[styles.hero, { paddingTop: top + 56 }]}>
-            <Artwork uri={playlist.artwork ?? songs[0]?.artworkUrl ?? ''} size={200} />
-            <Text style={styles.title}>{playlist.name}</Text>
-            <Text style={styles.count}>{songs.length} songs</Text>
-            {songs.length > 0 && (
-              <View style={styles.actions}>
-                <Pressable style={styles.playBtn} onPress={() => void playSongs(songs, 0)}>
-                  <AppIcon name="play" size={18} color={colors.onAccent} />
-                  <Text style={styles.playBtnText}>Play All</Text>
-                </Pressable>
-                <DownloadAllButton
-                  collection={{
-                    id: `library:${playlist.id}`,
-                    kind: 'playlist',
-                    title: playlist.name,
-                    artworkUrl: playlist.artwork ?? songs[0]?.artworkUrl ?? '',
-                  }}
-                  songs={songs}
-                  style={styles.downloadBtn}
-                />
-              </View>
-            )}
-          </View>
-        }
-        renderItem={({ item, index }) => (
-          <SongRow
-            song={item}
-            onPress={() => handleSongPress(item, index)}
-            onLongPress={() => handleRemove(item)}
-            isPlaying={currentSongId === item.id}
-            rightElement={
-              <Pressable onPress={() => handleRemove(item)} hitSlop={8}>
-                <AppIcon name="trash" size={18} color={colors.textTertiary} />
-              </Pressable>
-            }
-          />
-        )}
+      <Stack.Screen options={screenOptions} />
+      {songs.length === 0 ? (
+        <EmptyState title="This playlist is empty" subtitle="Add songs from any song's ⋮ menu." />
+      ) : (
+        <CollectionView
+          songs={songs}
+          onPlay={(song) => handlePlay(song)}
+          onMenu={handleMenu}
+          adding={adding}
+          setAdding={setAdding}
+          header={
+            <CollectionHeader
+              topInset={top}
+              artworkUrl={artworkUrl}
+              title={playlist.name}
+              meta={collectionMeta({ kind: 'Your playlist', songs })}
+              songs={songs}
+              collection={{
+                id: `library:${playlist.id}`,
+                kind: 'playlist',
+                title: playlist.name,
+                artworkUrl,
+              }}
+              onPlay={() => handlePlay()}
+              onShuffle={() => {
+                const list = playable();
+                if (list.length > 0) void playSongs(shuffled(list), 0);
+              }}
+            />
+          }
+        />
+      )}
+      <PlaylistNameSheet
+        visible={renaming}
+        title="Rename playlist"
+        initialName={playlist.name}
+        confirmLabel="Rename"
+        onConfirm={rename}
+        onClose={() => setRenaming(false)}
       />
     </>
   );
 }
-
-const styles = StyleSheet.create({
-  hero: {
-    alignItems: 'center',
-    paddingHorizontal: spacing.md,
-    paddingBottom: spacing.lg,
-    gap: spacing.sm,
-  },
-  title: { ...typography.sectionHeader, color: colors.text, textAlign: 'center' },
-  count: { ...typography.metadata, color: colors.textSecondary },
-  actions: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.xs },
-  playBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-    backgroundColor: colors.accent,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm,
-    borderRadius: 24,
-  },
-  downloadBtn: { borderRadius: 24 },
-  playBtnText: { ...typography.bodyStrong, color: colors.onAccent },
-});

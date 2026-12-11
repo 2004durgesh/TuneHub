@@ -88,6 +88,7 @@ android {
     compileSdk rootProject.ext.compileSdkVersion
 
     namespace 'com.anonymous.tunehub'
+// @generated begin tunehub-apk-splits - expo prebuild (DO NOT MODIFY) sync-d0f3edd00e6286e81e7eff64a9b9555bc069803f
     splits {
         abi {
             enable true
@@ -104,6 +105,7 @@ android {
             }
         }
     }
+// @generated end tunehub-apk-splits
     defaultConfig {
         applicationId 'com.anonymous.tunehub'
         minSdkVersion rootProject.ext.minSdkVersion

@@ -3,7 +3,7 @@ import type { ColorValue } from 'react-native';
 import { colors } from '@/theme';
 
 // Platform name map: SF Symbol (iOS) → Material Symbol (Android/web).
-const ICONS = {
+export const APP_ICONS = {
   play: { ios: 'play.fill', android: 'play_arrow', web: 'play_arrow' },
   pause: { ios: 'pause.fill', android: 'pause', web: 'pause' },
   next: { ios: 'forward.fill', android: 'skip_next', web: 'skip_next' },
@@ -38,6 +38,11 @@ const ICONS = {
   info: { ios: 'info.circle', android: 'info', web: 'info' },
   update: { ios: 'arrow.triangle.2.circlepath', android: 'system_update', web: 'system_update' },
   newVersion: { ios: 'arrow.up.circle', android: 'arrow_circle_up', web: 'arrow_circle_up' },
+  offline: { ios: 'wifi.slash', android: 'wifi_off', web: 'wifi_off' },
+  history: { ios: 'clock.arrow.circlepath', android: 'history', web: 'history' },
+  reorder: { ios: 'line.3.horizontal', android: 'drag_handle', web: 'drag_handle' },
+  stop: { ios: 'stop.fill', android: 'stop', web: 'stop' },
+  moreVertical: { ios: 'ellipsis', android: 'more_vert', web: 'more_vert' },
   code: {
     ios: 'chevron.left.forwardslash.chevron.right',
     android: 'code',
@@ -45,7 +50,7 @@ const ICONS = {
   },
 } as const;
 
-export type IconName = keyof typeof ICONS;
+export type IconName = keyof typeof APP_ICONS;
 
 type Props = {
   name: IconName;
@@ -54,5 +59,5 @@ type Props = {
 };
 
 export function AppIcon({ name, size = 24, color = colors.text }: Props) {
-  return <SymbolView name={ICONS[name]} size={size} tintColor={color} />;
+  return <SymbolView name={APP_ICONS[name]} size={size} tintColor={color} />;
 }

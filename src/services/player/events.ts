@@ -4,9 +4,12 @@ import { trackToSong } from './trackAdapter';
 
 // Registers TrackPlayer event callbacks and forwards them as plain domain values.
 
+/** Why nitro changed state; `error` after it gives up on a stream. */
+export type StateChangeReason = 'user_action' | 'skip' | 'end' | 'error' | 'repeat';
+
 export type PlaybackHandlers = {
   onTrackChange?: (song: Song | null) => void;
-  onStateChange?: (state: PlaybackState) => void;
+  onStateChange?: (state: PlaybackState, reason?: StateChangeReason) => void;
   onProgress?: (position: number, duration: number) => void;
 };
 
@@ -22,8 +25,8 @@ export function subscribePlayback(handlers: PlaybackHandlers): () => void {
     });
   }
   if (handlers.onStateChange) {
-    TrackPlayer.onPlaybackStateChange((state) => {
-      handlers.onStateChange?.(state as PlaybackState);
+    TrackPlayer.onPlaybackStateChange((state, reason) => {
+      handlers.onStateChange?.(state as PlaybackState, reason);
     });
   }
   if (handlers.onProgress) {

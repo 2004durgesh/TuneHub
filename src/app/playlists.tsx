@@ -1,98 +1,58 @@
-import { Alert, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import { useState, useCallback } from 'react';
-import { Stack, useFocusEffect, useRouter } from 'expo-router';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Host } from '@expo/ui';
+import { Stack, useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { StyleSheet } from 'react-native';
 import type { Playlist } from 'react-native-nitro-player';
+
 import { AppIcon } from '@/components/app-icon';
-import { ThemedList, ThemedListItem } from '@/components/native/ThemedList';
-import { ThemedTextInput } from '@/components/native/ThemedTextInput';
-import { SheetModal } from '@/components/native/SheetModal';
+import { PlaylistNameSheet, promptPlaylistName } from '@/components/collection/PlaylistNameSheet';
+import { ThemedIconButton } from '@/components/native/button/ThemedIconButton';
+import { ThemedList, ThemedListItem } from '@/components/native/list/ThemedList';
 import { EmptyState } from '@/components/states/EmptyState';
 import { useMiniPlayerInset } from '@/hooks/useMiniPlayerPlacement';
-import { getAllPlaylists, createPlaylist, deletePlaylist } from '@/services/player/playerQueue';
-import { colors, radii, spacing, typography } from '@/theme';
+import { createPlaylist, getAllPlaylists } from '@/services/player/playerQueue';
+import { colors } from '@/theme';
 
+const songCount = (count: number) => `${count} ${count === 1 ? 'song' : 'songs'}`;
+
+/** Your playlists. Delete lives on each playlist's ⋯ menu. */
 export default function PlaylistsScreen() {
-  const { top } = useSafeAreaInsets();
   const miniPlayerInset = useMiniPlayerInset();
   const router = useRouter();
   const [playlists, setPlaylists] = useState<Playlist[]>([]);
-  const [showCreateModal, setShowCreateModal] = useState(false);
-  const [newName, setNewName] = useState('');
-  // Bumped on each open so the name field remounts empty.
-  const [nameFieldKey, setNameFieldKey] = useState(0);
+  const [creating, setCreating] = useState(false);
 
-  const refresh = () => {
-    setPlaylists(getAllPlaylists());
-  };
-
+  const refresh = () => setPlaylists(getAllPlaylists());
   useFocusEffect(useCallback(() => setPlaylists(getAllPlaylists()), []));
 
+  const create = (name: string) => void createPlaylist(name).then(refresh);
   const handleCreate = () => {
-    if (Platform.OS === 'ios') {
-      Alert.prompt(
-        'New Playlist',
-        'Enter a name for your playlist',
-        (name) => {
-          if (!name?.trim()) return;
-          void createPlaylist(name.trim()).then(refresh);
-        },
-        'plain-text',
-        '',
-      );
-    } else {
-      setNewName('');
-      setNameFieldKey((k) => k + 1);
-      setShowCreateModal(true);
-    }
-  };
-
-  const handleCreateConfirm = () => {
-    const trimmed = newName.trim();
-    if (!trimmed) return;
-    setShowCreateModal(false);
-    void createPlaylist(trimmed).then(refresh);
-  };
-
-  const handleDelete = (playlist: Playlist) => {
-    Alert.alert('Delete Playlist', `Delete "${playlist.name}"? This cannot be undone.`, [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: () => {
-          void deletePlaylist(playlist.id).then(refresh);
-        },
-      },
-    ]);
+    if (!promptPlaylistName('New playlist', '', create)) setCreating(true);
   };
 
   return (
-    <View style={[styles.container, { paddingTop: top }]}>
-      <Stack.Screen options={{ headerShown: false }} />
-
-      <View style={styles.header}>
-        <Pressable onPress={() => router.back()} hitSlop={8} style={styles.headerSide}>
-          <AppIcon name="chevronLeft" size={24} color={colors.text} />
-        </Pressable>
-        <Text style={styles.title}>My Playlists</Text>
-        <Pressable onPress={handleCreate} hitSlop={8} style={styles.headerSide}>
-          <AppIcon name="add" size={24} color={colors.text} />
-        </Pressable>
-      </View>
+    <>
+      <Stack.Screen
+        options={{
+          headerShown: true,
+          title: 'Your playlists',
+          headerStyle: { backgroundColor: colors.background },
+          headerTintColor: colors.text,
+          headerShadowVisible: false,
+          headerRight: () => (
+            <ThemedIconButton icon="add" label="New playlist" onPress={handleCreate} size={44} />
+          ),
+        }}
+      />
 
       {playlists.length === 0 ? (
         <EmptyState
-          icon="queue"
           title="No playlists yet"
-          subtitle="Create a playlist to get started"
+          subtitle="Make one here, or add a song from its ⋮ menu."
+          action={{ label: 'New playlist', onPress: handleCreate }}
+          invite
         />
       ) : (
-        // TODO: @expo/ui ListItem has no long-press / per-row action, so
-        // long-press-to-delete is dropped here. Re-wire delete via a swipe
-        // action or a delete button on /playlist-detail/[id]. handleDelete /
-        // deletePlaylist are kept intact for that follow-up.
         <Host style={[styles.listHost, { marginBottom: miniPlayerInset }]} colorScheme="dark">
           <ThemedList>
             {playlists.map((playlist) => (
@@ -101,7 +61,7 @@ export default function PlaylistsScreen() {
                 onPress={() => router.push(`/playlist-detail/${playlist.id}`)}
                 leading={<AppIcon name="queue" size={20} color={colors.accent} />}
                 trailing={<AppIcon name="chevronRight" size={16} color={colors.textTertiary} />}
-                supportingText={`${playlist.tracks.length} songs`}
+                supportingText={songCount(playlist.tracks.length)}
               >
                 {playlist.name}
               </ThemedListItem>
@@ -110,91 +70,17 @@ export default function PlaylistsScreen() {
         </Host>
       )}
 
-      {/* Android create prompt — native bottom sheet (iOS uses Alert.prompt) */}
-      <SheetModal visible={showCreateModal} onClose={() => setShowCreateModal(false)}>
-        <View style={styles.createSheet}>
-          <Text style={styles.modalTitle}>New Playlist</Text>
-          <View style={styles.modalInput}>
-            <ThemedTextInput
-              key={nameFieldKey}
-              onChangeText={setNewName}
-              placeholder="Playlist name"
-              autoFocus
-              returnKeyType="done"
-              onSubmitEditing={handleCreateConfirm}
-            />
-          </View>
-          <View style={styles.modalButtons}>
-            <Pressable onPress={() => setShowCreateModal(false)} style={styles.modalBtn}>
-              <Text style={styles.modalBtnCancel}>Cancel</Text>
-            </Pressable>
-            <Pressable onPress={handleCreateConfirm} style={styles.modalBtn}>
-              <Text style={styles.modalBtnConfirm}>Create</Text>
-            </Pressable>
-          </View>
-        </View>
-      </SheetModal>
-    </View>
+      <PlaylistNameSheet
+        visible={creating}
+        title="New playlist"
+        confirmLabel="Create"
+        onConfirm={create}
+        onClose={() => setCreating(false)}
+      />
+    </>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-  },
-  headerSide: {
-    width: 40,
-    alignItems: 'center',
-  },
-  title: {
-    flex: 1,
-    ...typography.sectionHeader,
-    color: colors.text,
-    textAlign: 'center',
-  },
-  listHost: {
-    flex: 1,
-  },
-  // Create-playlist prompt (inside SheetModal)
-  createSheet: {
-    paddingHorizontal: spacing.md,
-    paddingTop: spacing.sm,
-    gap: spacing.md,
-  },
-  modalTitle: {
-    ...typography.sectionHeader,
-    color: colors.text,
-  },
-  modalInput: {
-    backgroundColor: colors.surfaceElevated,
-    borderRadius: radii.sm,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  modalButtons: {
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
-    gap: spacing.md,
-  },
-  modalBtn: {
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs,
-  },
-  modalBtnCancel: {
-    ...typography.body,
-    color: colors.textSecondary,
-  },
-  modalBtnConfirm: {
-    ...typography.bodyStrong,
-    color: colors.accent,
-  },
+  listHost: { flex: 1, backgroundColor: colors.background },
 });

@@ -1,43 +1,24 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { AppIcon } from '@/components/app-icon';
-import { colors, spacing, typography } from '@/theme';
+import { StatePanel } from './StatePanel';
 
 type Props = {
-  message: string;
+  title: string;
+  message?: string;
   onRetry?: () => void;
+  /** e.g. Go back, or Play your downloads. */
+  secondary?: { label: string; onPress: () => void };
+  footnote?: string;
 };
 
-export function ErrorState({ message, onRetry }: Props) {
+/** A failure: broken wave glyph, what happened, Try again. */
+export function ErrorState({ title, message, onRetry, secondary, footnote }: Props) {
   return (
-    <View style={styles.root}>
-      <AppIcon name="warning" size={36} color={colors.error} />
-      <Text style={styles.message}>{message}</Text>
-      {onRetry != null && (
-        <Pressable onPress={onRetry} style={({ pressed }) => pressed && styles.pressed}>
-          <Text style={styles.retry}>Try again</Text>
-        </Pressable>
-      )}
-    </View>
+    <StatePanel
+      glyph="broken"
+      title={title}
+      body={message}
+      primary={onRetry ? { label: 'Try again', onPress: onRetry } : undefined}
+      secondary={secondary}
+      footnote={footnote}
+    />
   );
 }
-
-const styles = StyleSheet.create({
-  root: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    gap: spacing.sm,
-  },
-  message: {
-    ...typography.body,
-    color: colors.textSecondary,
-    textAlign: 'center',
-  },
-  retry: {
-    ...typography.bodyStrong,
-    color: colors.accent,
-  },
-  pressed: {
-    opacity: 0.7,
-  },
-});

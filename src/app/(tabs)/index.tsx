@@ -1,185 +1,56 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { AppIcon } from '@/components/app-icon';
 import { AddToPlaylistSheet } from '@/components/AddToPlaylistSheet';
-import ArtworkCard from '@/components/ArtworkCard';
+import {
+  CardSection,
+  HeroChart,
+  HomeHeader,
+  HomeSkeleton,
+  RecentTiles,
+  SearchEntry,
+} from '@/components/home/HomeParts';
 import { SongActionSheet } from '@/components/SongActionSheet';
-import { SongRow } from '@/components/SongRow';
-import { EmptyState } from '@/components/states/EmptyState';
-import { ErrorState } from '@/components/states/ErrorState';
-import { LoadingState } from '@/components/states/LoadingState';
+import { OfflineBanner, formatAge } from '@/components/states/OfflineBanner';
+import { StatePanel } from '@/components/states/StatePanel';
+import { showToast } from '@/components/Toast';
+import { AtmosphereGlow } from '@/components/ui/AtmosphereGlow';
+import { useDownloads } from '@/hooks/useDownloads';
 import { useHistory } from '@/hooks/useHistory';
-import { useHomeData } from '@/hooks/useHomeData';
+import { getHomeUpdatedAt, useHomeData } from '@/hooks/useHomeData';
 import { useMiniPlayerInset } from '@/hooks/useMiniPlayerPlacement';
-import { playSongs } from '@/hooks/usePlayer';
-import { getSongById } from '@/services/music';
-import { useSettingsStore } from '@/store';
-import { colors, radii, spacing, typography } from '@/theme';
-import type { ArtistSummary, DiscoveryItem, Song } from '@/types';
+import { useOnline } from '@/hooks/useOnline';
+import { playSongs, useCurrentSongId } from '@/hooks/usePlayer';
 import { profiled } from '@/perf/perfHarness';
-
-const CARD_WIDTH = 148;
-const ARTIST_CARD_WIDTH = 96;
-
-// ── Section header ──────────────────────────────────────────────────────────
-
-type SectionHeaderProps = { title: string; onSeeAll?: () => void };
-
-function SectionHeader({ title, onSeeAll }: SectionHeaderProps) {
-  return (
-    <View style={styles.sectionHeader}>
-      <Text style={styles.sectionTitle}>{title}</Text>
-      {onSeeAll && (
-        <Pressable onPress={onSeeAll} hitSlop={8}>
-          <Text style={styles.seeAll}>See all</Text>
-        </Pressable>
-      )}
-    </View>
-  );
-}
-
-// ── Discovery row (cards) ───────────────────────────────────────────────────
-
-type DiscoveryRowProps = {
-  title: string;
-  items: DiscoveryItem[];
-  onPress: (item: DiscoveryItem) => void;
-};
-
-function DiscoveryRow({ title, items, onPress }: DiscoveryRowProps) {
-  if (items.length === 0) return null;
-
-  return (
-    <View style={styles.section}>
-      <SectionHeader title={title} />
-      <FlatList
-        data={items}
-        keyExtractor={(item) => item.id}
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.horizontalList}
-        ItemSeparatorComponent={() => <View style={styles.cardSeparator} />}
-        renderItem={({ item }) => (
-          <ArtworkCard
-            imageUrl={item.artworkUrl}
-            title={item.title}
-            subtitle={item.subtitle ?? undefined}
-            width={CARD_WIDTH}
-            onPress={() => onPress(item)}
-          />
-        )}
-      />
-    </View>
-  );
-}
-
-// ── Top artists row ─────────────────────────────────────────────────────────
-
-type ArtistsRowProps = { artists: ArtistSummary[]; onPress: (a: ArtistSummary) => void };
-
-function ArtistsRow({ artists, onPress }: ArtistsRowProps) {
-  if (artists.length === 0) return null;
-
-  return (
-    <View style={styles.section}>
-      <SectionHeader title="Top Artists" />
-      <FlatList
-        data={artists}
-        keyExtractor={(a) => a.id}
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.horizontalList}
-        ItemSeparatorComponent={() => <View style={styles.cardSeparator} />}
-        renderItem={({ item }) => (
-          <Pressable style={styles.artistCard} onPress={() => onPress(item)}>
-            <ArtworkCard
-              imageUrl={item.artworkUrl}
-              title={item.name}
-              width={ARTIST_CARD_WIDTH}
-              onPress={() => onPress(item)}
-            />
-          </Pressable>
-        )}
-      />
-    </View>
-  );
-}
-
-// ── Recently played ─────────────────────────────────────────────────────────
-
-type RecentlyPlayedProps = {
-  songs: Song[];
-  onPress: (song: Song) => void;
-  onLongPress: (song: Song) => void;
-};
-
-function RecentlyPlayed({ songs, onPress, onLongPress }: RecentlyPlayedProps) {
-  if (songs.length === 0) return null;
-
-  const recent = songs.slice(0, 5);
-
-  return (
-    <View style={styles.section}>
-      <SectionHeader title="Recently Played" />
-      {recent.map((song) => (
-        <SongRow key={song.id} song={song} onPress={onPress} onLongPress={onLongPress} />
-      ))}
-    </View>
-  );
-}
-
-// ── Search entry ────────────────────────────────────────────────────────────
-
-function SearchEntry() {
-  const router = useRouter();
-  return (
-    <Pressable style={styles.searchEntry} onPress={() => router.push('/search')}>
-      <AppIcon name="search" size={18} color={colors.textTertiary} />
-      <Text style={styles.searchPlaceholder}>Songs, artists, albums…</Text>
-    </Pressable>
-  );
-}
-
-// ── Home header ─────────────────────────────────────────────────────────────
-
-function HomeHeader() {
-  const router = useRouter();
-  const hour = new Date().getHours();
-  const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
-
-  return (
-    <View style={styles.header}>
-      <View>
-        <Text style={styles.greeting}>{greeting}</Text>
-        <Text style={styles.appName}>TuneHub</Text>
-      </View>
-      <Pressable onPress={() => router.push('/settings')} hitSlop={8}>
-        <AppIcon name="settings" size={24} color={colors.textSecondary} />
-      </Pressable>
-    </View>
-  );
-}
-
-// ── Screen ──────────────────────────────────────────────────────────────────
+import { getSongById } from '@/services/music';
+import { usePlayerStore, useSettingsStore } from '@/store';
+import { colors, sectionGap, spacing } from '@/theme';
+import type { ArtistSummary, DiscoveryItem, Song } from '@/types';
 
 function HomeScreen() {
   const { top } = useSafeAreaInsets();
   const miniPlayerInset = useMiniPlayerInset(true);
   const router = useRouter();
-  const { charts, newReleases, featuredPlaylists, topArtists, loading, error, refresh } =
-    useHomeData();
+  const home = useHomeData();
   const { history } = useHistory();
+  const { downloads, byId } = useDownloads();
+  const online = useOnline();
+  const currentSongId = useCurrentSongId();
+  const palette = usePlayerStore((s) => s.artworkColors);
   const audioQuality = useSettingsStore((s) => s.audioQuality);
   const [sheetSong, setSheetSong] = useState<Song | null>(null);
   const [addToPlaylistSong, setAddToPlaylistSong] = useState<Song | null>(null);
+
+  const isDownloaded = (id: string) => byId[id]?.status === 'completed';
+  const offline = !online;
 
   const handleDiscoveryPress = async (item: DiscoveryItem) => {
     if (item.kind === 'song') {
       const song = await getSongById(item.id, audioQuality).catch(() => null);
       if (song) await playSongs([song], 0);
+      else showToast(`Couldn't load ${item.title}. Try again.`);
     } else if (item.kind === 'album') {
       router.push(`/album/${item.id}`);
     } else {
@@ -191,7 +62,11 @@ function HomeScreen() {
     router.push(`/artist/${artist.id}`);
   };
 
-  const handleSongPress = (song: Song) => {
+  const handleRecentPress = (song: Song) => {
+    if (offline && !isDownloaded(song.id)) {
+      showToast('Not downloaded · connect to play');
+      return;
+    }
     // Queue the whole history so next/previous move through it (a one-song queue just stops).
     void playSongs(
       history,
@@ -202,47 +77,101 @@ function HomeScreen() {
     );
   };
 
-  if (loading && charts.length === 0) {
-    return <LoadingState message="Loading music…" />;
-  }
+  const savedSongs = downloads.filter((d) => d.status === 'completed').map((d) => d.song);
+  const firstRun = history.length === 0;
+  const [heroChart, ...otherCharts] = home.charts.items;
+  const charts = firstRun && heroChart ? { ...home.charts, items: otherCharts } : home.charts;
 
-  if (error && charts.length === 0) {
-    return <ErrorState message={error} onRetry={refresh} />;
+  let body;
+  if (!home.hasData && home.loading) {
+    body = <HomeSkeleton />;
+  } else if (!home.hasData) {
+    body = (
+      <StatePanel
+        glyph="broken"
+        title="Can't reach the music"
+        body="You're offline, or JioSaavn isn't answering. Your downloads, likes and playlists still work."
+        primary={{ label: 'Try again', onPress: home.refresh }}
+        secondary={
+          savedSongs.length > 0
+            ? { label: 'Play your downloads', onPress: () => void playSongs(savedSongs, 0) }
+            : undefined
+        }
+        footnote="Home reloads on its own when you're back online."
+      />
+    );
+  } else {
+    body = (
+      <>
+        {firstRun && heroChart && (
+          <HeroChart chart={heroChart} onOpen={() => void handleDiscoveryPress(heroChart)} />
+        )}
+        {!firstRun && (
+          <RecentTiles
+            songs={history}
+            currentSongId={currentSongId}
+            offline={offline}
+            isDownloaded={isDownloaded}
+            onPress={handleRecentPress}
+            onLongPress={setSheetSong}
+            onSeeAll={() => router.push('/history')}
+          />
+        )}
+        <CardSection
+          title="Charts"
+          section={charts}
+          cardWidth={160}
+          offline={offline}
+          onPress={handleDiscoveryPress}
+        />
+        <CardSection
+          title="New releases"
+          section={home.newReleases}
+          cardWidth={140}
+          offline={offline}
+          onPress={handleDiscoveryPress}
+        />
+        <CardSection
+          title="Featured playlists"
+          section={home.featuredPlaylists}
+          cardWidth={140}
+          offline={offline}
+          onPress={handleDiscoveryPress}
+        />
+        <CardSection
+          title="Top artists"
+          section={home.topArtists}
+          cardWidth={104}
+          offline={offline}
+          onPress={handleArtistPress}
+          circle
+        />
+      </>
+    );
   }
-
-  const hasContent = charts.length > 0 || newReleases.length > 0 || featuredPlaylists.length > 0;
 
   return (
     <ScrollView
+      contentInsetAdjustmentBehavior="never"
       style={styles.container}
       contentContainerStyle={[
         styles.content,
-        { paddingTop: top + spacing.md, paddingBottom: spacing.xxl + miniPlayerInset },
+        { paddingTop: top + spacing.sm, paddingBottom: spacing.xxl + miniPlayerInset },
       ]}
       showsVerticalScrollIndicator={false}
     >
+      <AtmosphereGlow palette={home.hasData && !offline ? palette : null} />
       <HomeHeader />
-      <SearchEntry />
-
-      {!hasContent ? (
-        <EmptyState
-          icon="queue"
-          title="No music yet"
-          subtitle="Pull to refresh to discover songs"
-        />
-      ) : (
-        <>
-          <RecentlyPlayed songs={history} onPress={handleSongPress} onLongPress={setSheetSong} />
-          <DiscoveryRow title="Charts" items={charts} onPress={handleDiscoveryPress} />
-          <DiscoveryRow title="New Releases" items={newReleases} onPress={handleDiscoveryPress} />
-          <DiscoveryRow
-            title="Featured Playlists"
-            items={featuredPlaylists}
-            onPress={handleDiscoveryPress}
+      {offline && home.hasData && (
+        <View style={styles.banner}>
+          <OfflineBanner
+            detail={`Showing Home as of ${formatAge(getHomeUpdatedAt(online))} ago`}
+            action={{ label: 'Downloads', onPress: () => router.push('/downloads') }}
           />
-          <ArtistsRow artists={topArtists} onPress={handleArtistPress} />
-        </>
+        </View>
       )}
+      <SearchEntry />
+      {body}
 
       <SongActionSheet
         song={sheetSong}
@@ -261,75 +190,10 @@ function HomeScreen() {
   );
 }
 
-// ── Styles ───────────────────────────────────────────────────────────────────
-
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-  content: {
-    paddingBottom: spacing.xxl,
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.md,
-    marginBottom: spacing.sm,
-  },
-  greeting: {
-    ...typography.metadata,
-    color: colors.textSecondary,
-  },
-  appName: {
-    ...typography.screenTitle,
-    color: colors.text,
-  },
-  searchEntry: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    marginHorizontal: spacing.md,
-    marginBottom: spacing.lg,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    backgroundColor: colors.surface,
-    borderRadius: radii.card,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  searchPlaceholder: {
-    ...typography.body,
-    color: colors.textTertiary,
-  },
-  section: {
-    marginBottom: spacing.lg,
-  },
-  sectionHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.md,
-    marginBottom: spacing.sm,
-  },
-  sectionTitle: {
-    ...typography.sectionHeader,
-    color: colors.text,
-  },
-  seeAll: {
-    ...typography.metadata,
-    color: colors.accent,
-  },
-  horizontalList: {
-    paddingHorizontal: spacing.md,
-  },
-  cardSeparator: {
-    width: spacing.sm,
-  },
-  artistCard: {
-    alignItems: 'center',
-  },
+  container: { flex: 1, backgroundColor: colors.background },
+  content: { flexGrow: 1, gap: sectionGap },
+  banner: { paddingHorizontal: spacing.md },
 });
 
 export default profiled('Home tab', HomeScreen);

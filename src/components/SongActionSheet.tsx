@@ -2,13 +2,14 @@ import { Share, StyleSheet, Text, Pressable, View } from 'react-native';
 import type { ColorValue } from 'react-native';
 import { useRouter } from 'expo-router';
 import type { Song } from '@/types';
+import { Artwork } from '@/components/Artwork';
 import { AppIcon } from '@/components/app-icon';
 import type { IconName } from '@/components/app-icon';
-import { SheetModal } from '@/components/native/SheetModal';
+import { SheetModal } from '@/components/native/sheet/SheetModal';
 import { downloadSong, removeDownload, useDownload } from '@/hooks/useDownloads';
 import { useLikedSongs } from '@/hooks/useLikedSongs';
 import { playSongs } from '@/hooks/usePlayer';
-import { colors, spacing, typography } from '@/theme';
+import { colors, radii, spacing, typography } from '@/theme';
 
 type Props = {
   song: Song | null;
@@ -36,6 +37,8 @@ function ActionRow({
       onPress={onPress}
       android_ripple={{ color: colors.surfaceHigh }}
       style={({ pressed }) => [styles.actionRow, pressed && styles.pressed]}
+      accessibilityRole="button"
+      accessibilityLabel={label}
     >
       <AppIcon name={icon} size={20} color={iconColor} />
       <Text style={[styles.actionLabel, { color: labelColor }]}>{label}</Text>
@@ -105,12 +108,15 @@ export function SongActionSheet({ song, onClose, onAddToPlaylist }: Props) {
       {song != null && (
         <View>
           <View style={styles.songHeader}>
-            <Text style={styles.songTitle} numberOfLines={1}>
-              {song.title}
-            </Text>
-            <Text style={styles.songArtist} numberOfLines={1}>
-              {song.artistName}
-            </Text>
+            <Artwork uri={song.artworkSmall} size={48} borderRadius={radii.sm} />
+            <View style={styles.songText}>
+              <Text style={styles.songTitle} numberOfLines={1}>
+                {song.title}
+              </Text>
+              <Text style={styles.songArtist} numberOfLines={1}>
+                {song.artistName}
+              </Text>
+            </View>
           </View>
 
           <View style={styles.divider} />
@@ -155,9 +161,15 @@ export function SongActionSheet({ song, onClose, onAddToPlaylist }: Props) {
 
 const styles = StyleSheet.create({
   songHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
     paddingHorizontal: spacing.md,
     paddingTop: spacing.md,
     paddingBottom: spacing.sm,
+    gap: spacing.sm,
+  },
+  songText: {
+    flex: 1,
     gap: spacing.xxs,
   },
   songTitle: {
@@ -170,14 +182,14 @@ const styles = StyleSheet.create({
   },
   divider: {
     height: 1,
-    backgroundColor: colors.border,
-    marginBottom: spacing.xs,
+    backgroundColor: colors.surfaceHighest,
+    marginBottom: spacing.xxs,
   },
   actionRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    minHeight: 52,
     paddingHorizontal: spacing.md,
-    paddingVertical: spacing.md,
     gap: spacing.md,
   },
   pressed: {

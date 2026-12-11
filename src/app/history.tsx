@@ -1,117 +1,92 @@
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Stack } from 'expo-router';
 import { useState } from 'react';
-import { Stack, useRouter } from 'expo-router';
+import { Alert } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { AppIcon } from '@/components/app-icon';
-import { SONG_ROW_HEIGHT, SongRow } from '@/components/SongRow';
-import { LazyList } from '@/components/native/LazyList';
-import { SongActionSheet } from '@/components/SongActionSheet';
-import { AddToPlaylistSheet } from '@/components/AddToPlaylistSheet';
+
+import { CollectionHeader } from '@/components/collection/CollectionHeader';
+import { collectionMeta, downloadedOnly, shuffled } from '@/components/collection/collectionUtils';
+import { type AddingState, CollectionView } from '@/components/collection/CollectionView';
+import { ThemedIconButton } from '@/components/native/button/ThemedIconButton';
 import { EmptyState } from '@/components/states/EmptyState';
 import { useHistory } from '@/hooks/useHistory';
-import { useMiniPlayerInset } from '@/hooks/useMiniPlayerPlacement';
+import { useOnline } from '@/hooks/useOnline';
 import { playSongs } from '@/hooks/usePlayer';
-import { colors, spacing, typography } from '@/theme';
 import type { Song } from '@/types';
+
+const SCREEN_OPTIONS = {
+  headerShown: true,
+  title: '',
+  headerTransparent: true,
+  headerBackTitle: '',
+};
+
+// History can hold the same song more than once.
+const historyKey = (song: Song, index: number) => `${song.id}-${index}`;
 
 export default function HistoryScreen() {
   const { top } = useSafeAreaInsets();
-  const miniPlayerInset = useMiniPlayerInset();
-  const router = useRouter();
+  const online = useOnline();
   const { history, clearHistory } = useHistory();
-  const [selectedSong, setSelectedSong] = useState<Song | null>(null);
-  const [addToPlaylistSong, setAddToPlaylistSong] = useState<Song | null>(null);
+  const [adding, setAdding] = useState<AddingState>(null);
 
-  const handleClearPress = () => {
+  if (history.length === 0) {
+    return (
+      <>
+        <Stack.Screen options={SCREEN_OPTIONS} />
+        <EmptyState title="Nothing played yet" subtitle="Songs you play show up here." />
+      </>
+    );
+  }
+
+  const handleClear = () => {
     Alert.alert('Clear History', 'Remove all recently played songs?', [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Clear', style: 'destructive', onPress: clearHistory },
     ]);
   };
 
-  const handleSongPress = (song: Song) => {
-    // Queue the whole history so next/previous move through it (a one-song queue just stops).
-    void playSongs(
-      history,
-      Math.max(
-        0,
-        history.findIndex((s) => s.id === song.id),
-      ),
-    );
-  };
+  // Queue the whole history so next/previous move through it (a one-song queue just stops).
+  const playable = (): Song[] => (online ? history : downloadedOnly(history));
 
-  const handleLongPress = (song: Song) => {
-    setSelectedSong(song);
+  const handlePlay = (song?: Song, at?: number) => {
+    const list = playable();
+    if (list.length === 0) return;
+    const index = song ? (online ? (at ?? 0) : list.findIndex((s) => s.id === song.id)) : 0;
+    void playSongs(list, Math.max(index, 0));
   };
 
   return (
-    <View style={[styles.container, { paddingTop: top }]}>
-      <Stack.Screen options={{ headerShown: false }} />
-
-      <View style={styles.header}>
-        <Pressable onPress={() => router.back()} hitSlop={8} style={styles.headerSide}>
-          <AppIcon name="chevronLeft" size={24} color={colors.text} />
-        </Pressable>
-        <Text style={styles.title}>Recently Played</Text>
-        {history.length > 0 ? (
-          <Pressable onPress={handleClearPress} hitSlop={8} style={styles.headerSide}>
-            <AppIcon name="trash" size={20} color={colors.textSecondary} />
-          </Pressable>
-        ) : (
-          <View style={styles.headerSide} />
-        )}
-      </View>
-
-      {history.length === 0 ? (
-        <EmptyState
-          icon="queue"
-          title="No history yet"
-          subtitle="Songs you play will appear here"
-        />
-      ) : (
-        <LazyList
-          data={history}
-          estimatedItemSize={SONG_ROW_HEIGHT}
-          keyExtractor={(item, index) => `${item.id}-${index}`}
-          renderItem={({ item }) => (
-            <SongRow song={item} onPress={handleSongPress} onLongPress={handleLongPress} />
-          )}
-          bottomInset={spacing.xxl + miniPlayerInset}
-        />
-      )}
-
-      <SongActionSheet
-        song={selectedSong}
-        onClose={() => setSelectedSong(null)}
-        onAddToPlaylist={() => setAddToPlaylistSong(selectedSong)}
+    <>
+      <Stack.Screen
+        options={{
+          ...SCREEN_OPTIONS,
+          headerRight: () => (
+            <ThemedIconButton icon="trash" label="Clear history" onPress={handleClear} size={44} />
+          ),
+        }}
       />
-      <AddToPlaylistSheet
-        songs={addToPlaylistSong && [addToPlaylistSong]}
-        onClose={() => setAddToPlaylistSong(null)}
+      <CollectionView
+        songs={history}
+        keyExtractor={historyKey}
+        onPlay={(song, index) => handlePlay(song, index)}
+        adding={adding}
+        setAdding={setAdding}
+        header={
+          <CollectionHeader
+            topInset={top}
+            artworkUrl={history[0].artworkUrl}
+            title="Recently played"
+            meta={collectionMeta({ songs: history })}
+            songs={history}
+            onAddAll={() => setAdding({ songs: history, name: 'Recently played' })}
+            onPlay={() => handlePlay()}
+            onShuffle={() => {
+              const list = playable();
+              if (list.length > 0) void playSongs(shuffled(list), 0);
+            }}
+          />
+        }
       />
-    </View>
+    </>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-  },
-  headerSide: {
-    width: 40,
-    alignItems: 'center',
-  },
-  title: {
-    flex: 1,
-    ...typography.sectionHeader,
-    color: colors.text,
-    textAlign: 'center',
-  },
-});

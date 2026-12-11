@@ -1,6 +1,9 @@
 import { QueryClientProvider } from '@tanstack/react-query';
+import { useFonts } from 'expo-font';
 import { DarkTheme, router, Stack, ThemeProvider } from 'expo-router';
+import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
+import { useEffect } from 'react';
 import { Platform, Pressable } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
@@ -14,7 +17,22 @@ import { useOtaUpdates } from '@/hooks/useOtaUpdates';
 import { usePlayerBridge } from '@/hooks/usePlayer';
 import { PerfTour, PerfWindows, perfScreenLayout } from '@/perf/perfHarness';
 import { queryClient } from '@/services/query/client';
-import { colors } from '@/theme';
+import { colors, fontAssets } from '@/theme';
+
+// Held until the fonts load, so the first frame already uses them (local files: a few ms).
+void SplashScreen.preventAutoHideAsync();
+
+const NAV_THEME = {
+  ...DarkTheme,
+  colors: {
+    ...DarkTheme.colors,
+    background: colors.background,
+    card: colors.chrome,
+    text: colors.text,
+    border: colors.border,
+    primary: colors.accent,
+  },
+};
 
 // iOS keeps its native back button (chevron-only via headerBackButtonDisplayMode);
 // Android's native one is an arrow, so swap in a chevron to match.
@@ -36,11 +54,19 @@ export default function RootLayout() {
   usePlayerBridge();
   useDownloadsBridge();
   useOtaUpdates();
+  const [fontsLoaded, fontError] = useFonts(fontAssets);
+  const ready = fontsLoaded || fontError != null;
+
+  useEffect(() => {
+    if (ready) void SplashScreen.hideAsync();
+  }, [ready]);
+
+  if (!ready) return null;
 
   return (
     <QueryClientProvider client={queryClient}>
       <GestureHandlerRootView style={{ flex: 1 }}>
-        <ThemeProvider value={DarkTheme}>
+        <ThemeProvider value={NAV_THEME}>
           <StatusBar style="light" />
           <Stack
             screenLayout={perfScreenLayout}

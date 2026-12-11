@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Linking, StyleSheet, Text, View } from 'react-native';
 
 import { AppIcon } from '@/components/app-icon';
-import { SheetModal } from '@/components/native/SheetModal';
+import { ThemedButton } from '@/components/native/button/ThemedButton';
+import { SheetModal } from '@/components/native/sheet/SheetModal';
 import { useNewRelease } from '@/hooks/useOtaUpdates';
 import { appVersion, skipRelease, updateKind } from '@/services/ota';
-import { colors, radii, spacing, typography } from '@/theme';
+import { colors, spacing, typography } from '@/theme';
 
 /** Offers a newer GitHub release once per launch; Not Now (or swiping it away) skips that version. */
 export function UpdateAvailableSheet() {
@@ -47,20 +48,14 @@ export function UpdateAvailableSheet() {
         </Text>
 
         <View style={styles.actions}>
-          <Pressable
-            onPress={handleUpdate}
-            style={({ pressed }) => [styles.button, styles.primary, pressed && styles.pressed]}
-            accessibilityRole="button"
-          >
-            <Text style={styles.primaryLabel}>Update Now</Text>
-          </Pressable>
-          <Pressable
+          <ThemedButton label="Update now" onPress={handleUpdate} fill />
+          <ThemedButton
+            label="Not now"
             onPress={handleNotNow}
-            style={({ pressed }) => [styles.button, pressed && styles.pressed]}
-            accessibilityRole="button"
-          >
-            <Text style={styles.secondaryLabel}>Not Now</Text>
-          </Pressable>
+            variant="text"
+            fill
+            color={colors.textSecondary}
+          />
         </View>
       </View>
     </SheetModal>
@@ -92,7 +87,7 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
   },
   versionValue: {
-    ...typography.bodyStrong,
+    ...typography.sectionHeader,
     color: colors.text,
   },
   divider: {
@@ -108,24 +103,5 @@ const styles = StyleSheet.create({
     alignSelf: 'stretch',
     gap: spacing.xs,
     marginTop: spacing.xs,
-  },
-  button: {
-    alignItems: 'center',
-    paddingVertical: spacing.sm,
-    borderRadius: radii.sm,
-  },
-  primary: {
-    backgroundColor: colors.accent,
-  },
-  pressed: {
-    opacity: 0.7,
-  },
-  primaryLabel: {
-    ...typography.bodyStrong,
-    color: colors.onAccent,
-  },
-  secondaryLabel: {
-    ...typography.bodyStrong,
-    color: colors.accent,
   },
 });

@@ -4,8 +4,9 @@ import { Alert, Platform, Pressable, StyleSheet, Text, View } from 'react-native
 import type { Playlist } from 'react-native-nitro-player';
 import type { Song } from '@/types';
 import { AppIcon } from '@/components/app-icon';
-import { ThemedTextInput } from '@/components/native/ThemedTextInput';
-import { SheetModal } from '@/components/native/SheetModal';
+import { ThemedButton } from '@/components/native/button/ThemedButton';
+import { ThemedTextInput } from '@/components/native/text-input/ThemedTextInput';
+import { SheetModal } from '@/components/native/sheet/SheetModal';
 import { showToast } from '@/components/Toast';
 import { addSongsToPlaylist, createPlaylist, getAllPlaylists } from '@/services/player/playerQueue';
 import { colors, radii, spacing, typography } from '@/theme';
@@ -185,12 +186,14 @@ export function AddToPlaylistSheet({ songs, suggestedName = '', onClose }: Props
             />
           </View>
           <View style={styles.modalButtons}>
-            <Pressable onPress={() => setShowCreateModal(false)} style={styles.modalBtn}>
-              <Text style={styles.modalBtnCancel}>Cancel</Text>
-            </Pressable>
-            <Pressable onPress={handleCreateConfirm} style={styles.modalBtn}>
-              <Text style={styles.modalBtnConfirm}>Create</Text>
-            </Pressable>
+            <ThemedButton
+              label="Cancel"
+              onPress={() => setShowCreateModal(false)}
+              variant="text"
+              size="compact"
+              color={colors.textSecondary}
+            />
+            <ThemedButton label="Create" onPress={handleCreateConfirm} size="compact" />
           </View>
         </View>
       </SheetModal>
@@ -272,18 +275,6 @@ const styles = StyleSheet.create({
   modalButtons: {
     flexDirection: 'row',
     justifyContent: 'flex-end',
-    gap: spacing.md,
-  },
-  modalBtn: {
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs,
-  },
-  modalBtnCancel: {
-    ...typography.body,
-    color: colors.textSecondary,
-  },
-  modalBtnConfirm: {
-    ...typography.bodyStrong,
-    color: colors.accent,
+    gap: spacing.xs,
   },
 });

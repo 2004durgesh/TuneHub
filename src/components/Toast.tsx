@@ -1,7 +1,8 @@
 import { useEffect, useSyncExternalStore } from 'react';
-import { AccessibilityInfo, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeInDown, FadeOutDown } from 'react-native-reanimated';
 
+import { ThemedButton } from '@/components/native/button/ThemedButton';
 import { MINI_PLAYER_HEIGHT, useMiniPlayerPlacement } from '@/hooks/useMiniPlayerPlacement';
 import { usePlayerStore, useSettingsStore } from '@/store';
 import { colors, radii, spacing, typography } from '@/theme';
@@ -68,17 +69,15 @@ function ToastCard({ toast }: { toast: ToastMessage }) {
           {toast.message}
         </Text>
         {action && (
-          <Pressable
+          <ThemedButton
+            label={action.label}
             onPress={() => {
               hide(toast.id);
               action.onPress();
             }}
-            hitSlop={spacing.xs}
-            style={({ pressed }) => pressed && styles.pressed}
-            accessibilityRole="button"
-          >
-            <Text style={styles.action}>{action.label}</Text>
-          </Pressable>
+            variant="text"
+            size="compact"
+          />
         )}
       </View>
     </Animated.View>
@@ -90,9 +89,14 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: spacing.md,
     right: spacing.md,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
+    paddingLeft: spacing.md,
+    paddingRight: spacing.xs,
+    paddingVertical: spacing.xs,
+    minHeight: 52,
+    justifyContent: 'center',
     borderRadius: radii.card,
+    borderWidth: 1,
+    borderColor: colors.hairline,
     backgroundColor: colors.surfaceHigh,
   },
   row: {
@@ -101,15 +105,8 @@ const styles = StyleSheet.create({
     gap: spacing.md,
   },
   message: {
-    ...typography.body,
+    ...typography.bodySmall,
     flex: 1,
     color: colors.text,
-  },
-  action: {
-    ...typography.bodyStrong,
-    color: colors.accent,
-  },
-  pressed: {
-    opacity: 0.7,
   },
 });

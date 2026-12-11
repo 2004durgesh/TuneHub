@@ -1,5 +1,6 @@
 import { Image } from 'expo-image';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+
 import { colors, radii, spacing, typography } from '@/theme';
 
 type Props = {
@@ -8,19 +9,37 @@ type Props = {
   subtitle?: string;
   width: number;
   onPress: () => void;
+  /** Artists are round. */
+  shape?: 'square' | 'circle';
+  /** Offline and needs a connection. */
+  dimmed?: boolean;
 };
 
-export default function ArtworkCard({ imageUrl, title, subtitle, width, onPress }: Props) {
+export default function ArtworkCard({
+  imageUrl,
+  title,
+  subtitle,
+  width,
+  onPress,
+  shape = 'square',
+  dimmed = false,
+}: Props) {
+  const borderRadius = shape === 'circle' ? width / 2 : width >= 150 ? radii.lg : radii.card;
   return (
-    <Pressable onPress={onPress} android_ripple={{ color: colors.surfaceHigh }} style={{ width }}>
+    <Pressable
+      onPress={onPress}
+      style={({ pressed }) => [{ width }, dimmed && styles.dimmed, pressed && styles.pressed]}
+      accessibilityRole="button"
+      accessibilityLabel={subtitle ? `${title}, ${subtitle}` : title}
+    >
       <Image
         source={{ uri: imageUrl }}
-        style={[styles.image, { width, height: width }]}
+        style={[styles.image, { width, height: width, borderRadius }]}
         contentFit="cover"
         cachePolicy="memory-disk"
         transition={200}
       />
-      <View style={styles.textContainer}>
+      <View style={[styles.textContainer, shape === 'circle' && styles.centered]}>
         <Text style={styles.title} numberOfLines={1}>
           {title}
         </Text>
@@ -35,19 +54,11 @@ export default function ArtworkCard({ imageUrl, title, subtitle, width, onPress 
 }
 
 const styles = StyleSheet.create({
-  image: {
-    borderRadius: radii.artwork,
-    backgroundColor: colors.surfaceElevated,
-  },
-  textContainer: {
-    marginTop: spacing.xs,
-  },
-  title: {
-    ...typography.bodyStrong,
-    color: colors.text,
-  },
-  subtitle: {
-    ...typography.caption,
-    color: colors.textSecondary,
-  },
+  image: { backgroundColor: colors.surfaceElevated },
+  textContainer: { marginTop: spacing.xs, gap: 2 },
+  centered: { alignItems: 'center' },
+  title: { ...typography.label, color: colors.text },
+  subtitle: { ...typography.metadata, fontSize: 12, lineHeight: 16, color: colors.textSecondary },
+  pressed: { opacity: 0.8 },
+  dimmed: { opacity: 0.45 },
 });

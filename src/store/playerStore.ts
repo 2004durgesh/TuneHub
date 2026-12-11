@@ -13,11 +13,16 @@ type PlayerState = {
   repeat: RepeatMode;
   shuffle: boolean;
   artworkColors: ArtworkColors | null;
+  /** The stream failed and nitro stopped trying; cleared once something plays. */
+  playbackError: boolean;
 };
+
+// Mirrors the player service's StateChangeReason (the store can't import the service).
+type StateChangeReason = 'user_action' | 'skip' | 'end' | 'error' | 'repeat';
 
 type PlayerStore = PlayerState & {
   setCurrentSong: (song: Song | null) => void;
-  setPlaybackState: (state: PlaybackState) => void;
+  setPlaybackState: (state: PlaybackState, reason?: StateChangeReason) => void;
   setProgress: (position: number, duration: number) => void;
   setRepeat: (mode: RepeatMode) => void;
   setShuffle: (shuffle: boolean) => void;
@@ -34,13 +39,27 @@ const initialState: PlayerState = {
   repeat: 'off',
   shuffle: false,
   artworkColors: null,
+  playbackError: false,
 };
 
 export const usePlayerStore = create<PlayerStore>((set, get) => ({
   ...initialState,
 
-  setCurrentSong: (currentSong) => set({ currentSong }),
-  setPlaybackState: (playbackState) => set({ playbackState }),
+  setCurrentSong: (currentSong) =>
+    set((s) => ({
+      currentSong,
+      playbackError: currentSong?.id === s.currentSong?.id ? s.playbackError : false,
+    })),
+  setPlaybackState: (playbackState, reason) =>
+    set((s) => ({
+      playbackState,
+      playbackError:
+        playbackState === 'stopped' && reason === 'error'
+          ? true
+          : playbackState === 'playing'
+            ? false
+            : s.playbackError,
+    })),
   setProgress: (position, duration) => set({ position, duration }),
   setRepeat: (repeat) => set({ repeat }),
   setShuffle: (shuffle) => set({ shuffle }),

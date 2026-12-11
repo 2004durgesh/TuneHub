@@ -1,19 +1,27 @@
 import { NativeTabs } from 'expo-router/native-tabs';
-import { useColorScheme } from 'react-native';
+import { Platform } from 'react-native';
 
 import { colors } from '@/theme';
 
-export default function AppTabs() {
-  useColorScheme(); // keeps Color.android.dynamic.* fresh under React Compiler memoization
+// iOS: native tabs turn on automatic content insets for each tab's first scroll view, which
+// doubled the top gap — the screens pad for the safe area themselves (useSafeAreaInsets,
+// useMiniPlayerInset). Android keeps its default (the bottom inset under the tab bar).
+const MANUAL_INSETS = Platform.OS === 'ios';
 
+export default function AppTabs() {
   return (
     <NativeTabs
-      backgroundColor={colors.surface}
+      backgroundColor={colors.chrome}
       tintColor={colors.accent}
-      labelStyle={{ selected: { color: colors.accent } }}
+      iconColor={{ default: colors.textSecondary, selected: colors.onAccentContainer }}
+      indicatorColor={colors.accentContainer}
+      labelStyle={{
+        default: { color: colors.textSecondary },
+        selected: { color: colors.text },
+      }}
       activityEnabled
     >
-      <NativeTabs.Trigger name="index">
+      <NativeTabs.Trigger name="index" disableAutomaticContentInsets={MANUAL_INSETS}>
         <NativeTabs.Trigger.Label>Home</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon
           sf={{ default: 'house', selected: 'house.fill' }}
@@ -21,12 +29,12 @@ export default function AppTabs() {
         />
       </NativeTabs.Trigger>
 
-      <NativeTabs.Trigger name="search">
+      <NativeTabs.Trigger name="search" disableAutomaticContentInsets={MANUAL_INSETS}>
         <NativeTabs.Trigger.Label>Search</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon sf="magnifyingglass" md="search" />
       </NativeTabs.Trigger>
 
-      <NativeTabs.Trigger name="library">
+      <NativeTabs.Trigger name="library" disableAutomaticContentInsets={MANUAL_INSETS}>
         <NativeTabs.Trigger.Label>Library</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon
           sf={{ default: 'books.vertical', selected: 'books.vertical.fill' }}

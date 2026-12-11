@@ -1,28 +1,21 @@
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
-import { colors, spacing, typography } from '@/theme';
+import { StyleSheet, View } from 'react-native';
+
+import { BusyIndicator } from '@/components/native/progress/BusyIndicator';
 
 type Props = {
-  message?: string;
+  /** Read by screen readers. */
+  label?: string;
 };
 
-export function LoadingState({ message }: Props) {
+/** Indeterminate wait, for places without a skeleton layout. */
+export function LoadingState({ label = 'Loading' }: Props) {
   return (
     <View style={styles.root}>
-      <ActivityIndicator color={colors.accent} size="large" />
-      {message != null && <Text style={styles.message}>{message}</Text>}
+      <BusyIndicator size={40} accessibilityLabel={label} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  root: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    gap: spacing.sm,
-  },
-  message: {
-    ...typography.metadata,
-    color: colors.textSecondary,
-  },
+  root: { flex: 1, alignItems: 'center', justifyContent: 'center' },
 });

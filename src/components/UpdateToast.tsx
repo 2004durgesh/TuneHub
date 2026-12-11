@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeInUp, FadeOutUp } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { ThemedButton } from '@/components/native/button/ThemedButton';
+import { LinearProgress } from '@/components/native/progress/LinearProgress';
 import { useHasActiveDownloads } from '@/hooks/useDownloads';
 import { restartApp } from '@/services/ota';
 import { useOtaStore, useSettingsStore } from '@/store';
@@ -47,20 +49,10 @@ export function UpdateToast() {
           <Text style={styles.subtitle}>{subtitle}</Text>
         </View>
         {ready && !hasActiveDownloads && (
-          <Pressable
-            onPress={restartApp}
-            style={({ pressed }) => [styles.action, pressed && styles.pressed]}
-            accessibilityRole="button"
-          >
-            <Text style={styles.actionLabel}>Restart</Text>
-          </Pressable>
+          <ThemedButton label="Restart" onPress={restartApp} size="compact" />
         )}
       </View>
-      {!ready && (
-        <View style={styles.track}>
-          <View style={[styles.fill, { width: `${percent ?? 0}%` }]} />
-        </View>
-      )}
+      {!ready && <LinearProgress progress={(percent ?? 0) / 100} />}
     </Animated.View>
   );
 }
@@ -72,7 +64,9 @@ const styles = StyleSheet.create({
     right: spacing.md,
     padding: spacing.md,
     gap: spacing.sm,
-    borderRadius: radii.card,
+    borderRadius: radii.lg,
+    borderWidth: 1,
+    borderColor: colors.hairline,
     backgroundColor: colors.surfaceHigh,
   },
   row: {
@@ -85,34 +79,12 @@ const styles = StyleSheet.create({
     gap: spacing.xxs,
   },
   title: {
-    ...typography.bodyStrong,
+    ...typography.label,
+    fontSize: 15,
     color: colors.text,
   },
   subtitle: {
     ...typography.metadata,
     color: colors.textSecondary,
-  },
-  action: {
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs,
-    borderRadius: radii.sm,
-    backgroundColor: colors.accent,
-  },
-  pressed: {
-    opacity: 0.7,
-  },
-  actionLabel: {
-    ...typography.bodyStrong,
-    color: colors.onAccent,
-  },
-  track: {
-    height: spacing.xxs,
-    borderRadius: radii.sm,
-    backgroundColor: colors.surfaceElevated,
-    overflow: 'hidden',
-  },
-  fill: {
-    height: '100%',
-    backgroundColor: colors.accent,
   },
 });

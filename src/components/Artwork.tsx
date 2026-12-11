@@ -10,7 +10,7 @@ type Props = {
   style?: StyleProp<ImageStyle>;
 };
 
-export function Artwork({ uri, size, borderRadius = radii.artwork, style }: Props) {
+export function Artwork({ uri, size, borderRadius = radii.md, style }: Props) {
   return (
     <Image
       source={{ uri }}

@@ -1,7 +1,7 @@
-import { Alert, StyleSheet, Text } from 'react-native';
+import { Alert } from 'react-native';
 import type { StyleProp, ViewStyle } from 'react-native';
-import { AppIcon } from '@/components/app-icon';
-import { OutlinedIconButton } from '@/components/OutlinedIconButton';
+
+import { ThemedIconButton } from '@/components/native/button/ThemedIconButton';
 import {
   cancelCollectionDownloads,
   downloadCollection,
@@ -9,7 +9,7 @@ import {
   useDownloadCounts,
   useHasDownloadCollection,
 } from '@/hooks/useDownloads';
-import { colors, typography } from '@/theme';
+import { colors } from '@/theme';
 import type { DownloadCollectionInfo, Song } from '@/types';
 
 type Props = {
@@ -18,6 +18,10 @@ type Props = {
   style?: StyleProp<ViewStyle>;
 };
 
+/**
+ * Download all → stop while it runs → remove once done. Progress shows in the header's strip
+ * (CollectionStatusStrip), so the button itself stays a plain native icon button.
+ */
 export function DownloadAllButton({ collection, songs, style }: Props) {
   const ids = songs.map((s) => s.id);
   const { completed, active } = useDownloadCounts(ids);
@@ -56,26 +60,31 @@ export function DownloadAllButton({ collection, songs, style }: Props) {
     }
   }
 
+  if (downloading) {
+    return (
+      <ThemedIconButton
+        icon="stop"
+        label={`Stop downloading, ${completed} of ${total} done`}
+        onPress={handlePress}
+        variant="tonal"
+        size={44}
+        iconSize={16}
+        color={colors.accent}
+        style={style}
+      />
+    );
+  }
+
   return (
-    <OutlinedIconButton
+    <ThemedIconButton
+      icon={done ? 'downloaded' : 'download'}
+      label={done ? 'Remove downloads' : 'Download all'}
       onPress={handlePress}
+      variant="outlined"
+      size={44}
+      iconSize={20}
+      color={done ? colors.success : colors.text}
       style={style}
-      accessibilityLabel={
-        downloading ? 'Stop downloading' : done ? 'Remove downloads' : 'Download all'
-      }
-    >
-      {downloading ? (
-        <Text style={styles.progress}>{`${completed}/${total}`}</Text>
-      ) : (
-        <AppIcon name={done ? 'downloaded' : 'download'} size={20} color={colors.accent} />
-      )}
-    </OutlinedIconButton>
+    />
   );
 }
-
-const styles = StyleSheet.create({
-  progress: {
-    ...typography.metadata,
-    color: colors.accent,
-  },
-});

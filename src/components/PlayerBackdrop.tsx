@@ -75,11 +75,13 @@ half4 main(float2 xy) {
 
 type Props = {
   palette: ArtworkColors | null;
+  /** The dark ground under the blobs (`playerTones().base`). */
+  base: string;
   animate: boolean;
 };
 
 /** Mesh-gradient backdrop for the player: soft blobs in the artwork's palette drift slowly and crossfade to the next track's colors. */
-export function PlayerBackdrop({ palette, animate }: Props) {
+export function PlayerBackdrop({ palette, base, animate }: Props) {
   const window = useWindowDimensions();
   const width = window.width / SCALE;
   const height = window.height / SCALE;
@@ -120,7 +122,7 @@ export function PlayerBackdrop({ palette, animate }: Props) {
     clock: clock.value,
     sigma: BLUR_SIGMA,
     opacity: BLOB_OPACITY,
-    base: Skia.Color(hexColors.background),
+    base: Skia.Color(base),
     c1: Skia.Color(c1.value),
     c2: Skia.Color(c2.value),
     c3: Skia.Color(c3.value),

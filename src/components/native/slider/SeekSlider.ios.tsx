@@ -33,7 +33,7 @@ export function SeekSlider({ value, max, onSeek, onScrub, style }: SeekSliderPro
           onScrub?.(null);
           if (seconds !== null) onSeek(seconds);
         }}
-        modifiers={[tint(colors.accent as string)]}
+        modifiers={[tint(colors.paper)]}
       />
     </Host>
   );

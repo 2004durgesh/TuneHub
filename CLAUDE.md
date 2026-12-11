@@ -2,10 +2,12 @@
 
 React Native + Expo (SDK 58, RN 0.88) music player. JioSaavn SDK as the data/audio source.
 
-**Native-first UI:** build screens out of `@expo/ui` components and color them with the
-`@/theme` `colors` tokens (Material 3 on both platforms — see Colors). Reach for
-raw React Native primitives only for custom layout/animation that `@expo/ui` can't
-express. `expo-symbols` for icons, Reanimated for animations, `react-native-nitro-player`
+**Native-first UI:** every control is an `@expo/ui` component (or a wrapper of one in
+`src/components/native/<component>/`), colored with the `@/theme` `colors` tokens (the Night
+Raga palette — see Colors). Never build a custom control because a design draws one
+differently: use the native control's own options, and otherwise keep the native look. Reach for
+raw React Native, Skia or Reanimated only for custom layout, drawing or motion that `@expo/ui`
+can't express. `expo-symbols` for icons, Reanimated for animations, `react-native-nitro-player`
 for audio, `react-native-mmkv` for local storage, TanStack Query for remote data, zustand for app
 state.
 
@@ -78,7 +80,7 @@ Map controls to `@expo/ui`:
 | ---------------------------- | ------------------------------------------------------------------------------ |
 | Toggle                       | `Switch` (`value`, `onValueChange`, `label`)                                   |
 | Value bar                    | `Slider` (`value`, `onValueChange`, `min`, `max`, `step`)                      |
-| Playback seek bar            | `SeekSlider` (`src/components/native/`) — seeks once, on release               |
+| Playback seek bar            | `SeekSlider` (`native/slider/`) — seeks once, on release; wavy Compose track   |
 | Option list / quality picker | `Picker` + `Picker.Item`                                                       |
 | Grouped settings rows        | `List` + `ListItem`                                                            |
 | Text field / search input    | `TextInput` (RN-TextInput-like: `value`, `onChangeText`, `placeholder`, `ref`) |
@@ -92,7 +94,7 @@ Map controls to `@expo/ui`:
   `ViewStyle` — only `padding*`, `backgroundColor`, `border*`, `borderRadius`, `opacity`,
   `width`, `height`. No flexbox. For layout use `@expo/ui` `Row`/`Column`/`Spacer`, or a
   plain RN `View`.
-- **Bottom sheets — always `SheetModal`** (`src/components/native/SheetModal.tsx` + `.ios.tsx`),
+- **Bottom sheets — always `SheetModal`** (`src/components/native/sheet/SheetModal.tsx` + `.ios.tsx`),
   which sizes to its content on both platforms:
   - RN views placed DIRECTLY in a native sheet render but DON'T receive touches. Wrap the RN
     subtree in `<RNHostView>` (a single child — wrap multiple in one `View`) so it bridges into
@@ -147,13 +149,22 @@ platform surfaces are where the good-looking native components live:
 **Convention — wrap platform components into a "kinda universal" component.**
 When universal lacks a control that would clearly look better native (e.g. a segmented
 control, a context menu, a search bar), don't scatter `Platform.OS` checks in screens.
-Create a wrapper in `src/components/native/` that exposes ONE cross-platform prop API and
-picks the surface internally, via file-split:
+Create a wrapper in its own folder, `src/components/native/<component>/`, that exposes ONE
+cross-platform prop API and picks the surface internally, via file-split:
 
 ```
-src/components/native/SegmentedControl.tsx      # prop types + Android (@expo/ui/jetpack-compose)
-src/components/native/SegmentedControl.ios.tsx  # iOS (@expo/ui/swift-ui)
+src/components/native/slider/SeekSlider.tsx      # prop types + Android (@expo/ui/jetpack-compose)
+src/components/native/slider/SeekSlider.ios.tsx  # iOS (@expo/ui/swift-ui)
 ```
+
+Wrappers today: `button/` (`ThemedButton`: filled / tonal / outlined / text, regular 52 h or
+compact 44 h; `ThemedIconButton`: plain / tonal / outlined / glass / accent / paper, circular),
+`chip/` (`FilterChips`), `progress/` (`ProgressRing`, `LinearProgress`, `BusyIndicator` — Compose
+`LoadingIndicator` / SwiftUI spinner), `slider/` (`SeekSlider`), `list/` (`ThemedList`),
+`lazy-list/` (`LazyList`), `sheet/` (`SheetModal`), `text-input/` (`ThemedTextInput`), `icon/`
+(`useMaterialIconSource`: AppIcon names → image sources for Compose `Icon`, via expo-symbols'
+`unstable_getMaterialSymbolSourceAsync`). SwiftUI has no determinate ring or wavy slider through
+`@expo/ui`, so iOS keeps its native bar / flat slider there.
 
 Metro picks `.ios.tsx` on iOS and the base file on Android. TypeScript checks against the
 base file (no `moduleSuffixes`), so the base file must exist and own the prop types; the
@@ -174,33 +185,56 @@ Other UI building blocks:
 - Custom Reanimated components for animation-heavy surfaces (NowPlaying, artwork
   atmosphere) where `@expo/ui` can't express the motion.
 
-## Colors: Material 3 on both platforms
+## Colors: Night Raga
 
-`@/theme` `colors` is one Material 3 dark palette everywhere (`src/theme/colors.ts`):
+`@/theme` `colors` is one fixed dark palette on both platforms (`src/theme/colors.ts`; it
+replaced Material You): ink surfaces (`background` #0D0D10 → `chrome`, `surface`,
+`surfaceElevated`, `surfaceHigh`, `surfaceHighest`), warm text (`text`, `textSecondary`,
+`textTertiary` — only on background … surfaceHigh), a marigold `accent` (#FFB648) with
+`onAccent` / `accentContainer` / `onAccentContainer`, and literal semantics: `like` only for
+hearts, `success` (mint) only for "downloaded", `error*` only for failures, `paper` for the play
+buttons in the player and mini bar, plus rgba overlays (`glass`, `panelGlass`, `hairline`,
+`track`, `trackBuffered`, `shimmer`). Every value is a hex/rgba string, so `hexColors`
+(= `palette`) feeds Skia and Reanimated directly.
 
-- **Android** — live Material You roles via `expo-router` `Color.android.dynamic.*`.
-- **iOS / web** — the same roles as static hex (`md3`), a TonalSpot dark scheme from seed
-  `#485A8C`. To re-theme, change the seed and regenerate with
-  `@material/material-color-utilities` (`SchemeTonalSpot`, dark).
-- `Color.android.*` returns `null` on iOS even though it's typed non-null — never use it
-  as an iOS value (that silently fell back to purple/pink hexes). Don't use `Color.ios.*`
-  UIKit colors either; the app is deliberately Material on iOS too.
-- Material dark `primary` is a light tone: anything drawn ON `colors.accent` uses
-  `colors.onAccent`, never `colors.text`.
-- Components rendering `colors.*` on Android call `useColorScheme()` so React Compiler
-  memoization doesn't keep stale dynamic colors.
-- `hexColors` = raw hex for Reanimated color interpolation (can't take native color refs).
+- One filled accent action per screen; anything drawn ON `accent` uses `onAccent`.
+- Artwork tints only the player, the mini bar and page glows: `playerTones(palette, atmosphere)`
+  and `glowTones(palette)` in `src/theme/atmosphere.ts` (kept dark enough for ≥ 7:1 text).
+  Without a palette or with Dynamic atmosphere off they fall back to neutral surfaces.
 
 ## Styling (`@/theme`)
 
-- No hard-coded values that exist in theme. Import from `@/theme`: `colors`, `spacing`, `screenPadding`, `radii`, `typography`, `springs`, `timings`.
-- Dark-first (`userInterfaceStyle: "dark"`). `colors.background` = Material `background`.
-- Spacing scale: xxs4 / xs8 / sm12 / md16 / lg24 / xl32 / xxl48.
-- Only filter chips use pill radius; don't pill everything.
+- No hard-coded values that exist in theme. Import from `@/theme`: `colors`, `spacing`, `screenPadding`, `sectionGap`, `radii`, `typography`, `tabularNums`, `springs`, `timings`, `motion`.
+- Dark-first (`userInterfaceStyle: "dark"`).
+- Type: Bricolage Grotesque (display: `screenTitle`, `heroTitle`, `playerTitle`, `stateTitle`,
+  `lyric`, `sectionHeader`, `wordmark`) + Figtree (UI: `button`, `bodyStrong`, `body`,
+  `bodySmall`, `label`, `metadata`, `caption`, `overline`). The TTFs live in `assets/fonts/`
+  (named after their PostScript names) and load in the root layout with expo-font `useFonts`
+  (`src/theme/fonts.ts`), which holds the splash until they're ready. Each weight is its own
+  family: set `fontFamily`, never `fontWeight`. Native `@expo/ui` controls keep the system font.
+- Spacing scale: xxs4 / xs8 / sm12 / md16 / ml20 / lg24 / xl32 / xxl48.
+- Radii: xs8 / sm10 / md12 / card16 / lg20 / xl24 / xxl28. Pill radius is for filter chips and
+  circular controls only; don't pill everything.
 
 ## Components
 
-- `SongRow` is the universal song list item — don't make variants.
+- `SongRow` is the universal song list item — don't make variants. Its options cover every
+  list: `leading="index"` (albums number their tracks), `rightElement` (`SongDuration`,
+  `DownloadStatus`), `isPlaying` (accent title + `EqBars`), `dimmed` (offline and not
+  downloaded), and a visible ⋮ button that calls `onLongPress` (the song menu). It stays an RN row
+  because it recycles inside `LazyList`.
+- Every empty, error and loading state comes from `src/components/states/`: `StatePanel`
+  (`EmptyState` / `ErrorState` wrap it) with the wave glyph — `broken` for failures, `flat` for
+  nothing here, `wave` to invite — plus `InlineError` (one section failed), `OfflineBanner` +
+  `formatAge`, and `Skeleton` (Skia shimmer; `songRowShapes`, `cardRowShapes`) instead of
+  spinners where the layout is known. Copy and trigger conditions live on the design canvas's
+  State matrix board. No state may leave a blank screen.
+- Offline: `useOnline()` (`src/hooks/useOnline.ts`) reads TanStack's `onlineManager`, which
+  `src/services/query/client.ts` feeds from `expo-network` (UI never imports it). Offline pauses
+  queries and reconnecting refetches.
+- `playerStore.playbackError` is set when nitro stops with reason `error` (passed through
+  `subscribePlayback`'s `onStateChange(state, reason)`); it drives "Couldn't play this song".
+- Loops check `useMotionAllowed()` (system reduce-motion or the app setting).
 - `SongActionSheet` is the universal song context menu — reuse everywhere (every song row
   long-presses into it). Wire its `onAddToPlaylist` to open `AddToPlaylistSheet` on any screen
   that shows it.
@@ -313,36 +347,43 @@ Other UI building blocks:
   native module, smoke-test a release APK (launch, play, download) for stripped classes. Native
   code is built for ARM only (`reactNativeArchitectures`); x86 emulators need
   `-PreactNativeArchitectures=x86_64`.
-- `react-native-nitro-player` (≤ 1.7.0, stable included) declares `android/consumer-rules.pro` but
-  doesn't publish it. AGP 9 (SDK 58) fails release builds on the missing file, and the file holds
-  keep rules for its Google Cast options provider (created by reflection, so R8 would strip it).
-  `patches/react-native-nitro-player+*.patch` restores upstream's file via `postinstall`; drop
-  the patch once a release ships the file. A release build failing at
-  `mergeReleaseConsumerProguardFiles` means the patch isn't applied — run `yarn postinstall`.
-- nitro-ota's native hooks are applied by hand to the committed native projects (its Expo plugin is
-  in `app.json` for future prebuilds): `MainApplication.kt` passes `jsBundleFilePath =
+- `react-native-nitro-player` ≥ 1.11.1 publishes its `android/consumer-rules.pro` (Google Cast
+  options provider + a Room keep rule), so the old `patches/react-native-nitro-player+*.patch` that
+  restored it is gone; `postinstall` (patch-package) stays for future patches.
+- nitro-ota's native hooks come from its Expo plugin (in `app.json`), which prebuild applies: `MainApplication.kt` passes `jsBundleFilePath =
 getStoredBundlePath(applicationContext)`, `AppDelegate.swift` returns
   `NitroOtaBundleManager.shared.getStoredBundlePath()` in release, and the Podfile adds
   `pod "NitroOtaBundleManager"`.
 - nitro-ota (≤ 0.14.1) pins `react-native-nitro-modules` to exactly `0.35.1`, but RN 0.88 on iOS
   needs ≥ 0.36.2 (it only calls `installJSIBindingsWithRuntime:callInvoker:`; 0.35.x crashes at launch
-  with "installJSIBindingsWithRuntime: was not called"). `package.json` `resolutions` forces 0.37.1
+  with "installJSIBindingsWithRuntime: was not called"). `package.json` `resolutions` forces 0.37.2
   onto nitro-ota (keep it equal to the `react-native-nitro-modules` dependency); drop it once
   nitro-ota supports it. Test OTA in a release build after changing Nitro. `resolutions` also pins
   `react-dom` to React's version (it's only an optional peer).
-- `npx expo prebuild` regenerates (wipes) `ios/` and `android/` — avoid it; edit native files
-  directly. For an SDK upgrade, `npx expo prebuild --clean` and then re-apply the hand edits:
-  `android/app/build.gradle` ABI `splits` + release APK naming (`applicationVariants`), and in
-  `android/gradle.properties` `android.enableShrinkResourcesInReleaseBuilds=true` and ARM-only
-  `reactNativeArchitectures`, and the Room + Nitro keep rules in `android/app/proguard-rules.pro`
-  (without them a release build crashes at launch). nitro-ota's plugin regenerates its native hooks itself. Keep
-  `android/local.properties` (gitignored) and run `pod install` with `LANG=en_US.UTF-8`.
+- `npx expo prebuild` regenerates `android/` (it may clear the whole folder) and `ios/`, so
+  native setup must live in config plugins, not hand edits. `plugins/withAndroidReleaseConfig.js`
+  (in `app.json`) re-applies the Android release setup on every prebuild: ABI `splits` + release
+  APK naming in `app/build.gradle`, `android.enableMinifyInReleaseBuilds` /
+  `enableShrinkResourcesInReleaseBuilds` and ARM-only `reactNativeArchitectures` in
+  `gradle.properties`, and the Room + Nitro keep rules in `app/proguard-rules.pro` (without them a
+  release build crashes at launch). Each block sits between `@generated` markers, so reruns replace
+  it in place. nitro-ota's plugin regenerates its own native hooks. Clearing `android/` deletes the
+  gitignored `android/local.properties` — recreate it (`sdk.dir=…`). Run `pod install` with
+  `LANG=en_US.UTF-8`; codegen output lives in `ios/build/generated`, so don't delete `ios/build`
+  without re-running `pod install`.
 - The SDK 58 binary must ship as a new version: OTAs on `v1.1.0` are SDK 57 bundles, and a
   1.1.0 binary on SDK 58 would download them.
 
 ## Animations & atmosphere
 
 - `react-native-reanimated` (v4) only. Never `Animated` from RN core.
+- Fire-and-forget animation uses Reanimated CSS animations / transitions (`animationName`
+  keyframes at module level, `transitionProperty` + `transitionDuration`): loops like `EqBars`, a
+  colour change per track like `MiniBar`'s tint. They run on the UI thread with no per-frame JS.
+  Shared values (`withTiming` / `withRepeat`) only for gesture-driven or interruptible motion
+  (the NowPlaying morph, lyrics reveal), values Skia reads (shader uniforms, paths, gradients), or
+  per-second updates that mustn't re-render React (the mini bar progress line). Omit
+  `animationName` when `useMotionAllowed()` is false.
 - Spring configs from `@/theme` `springs` (default `springs.smooth`). Timing from `timings`.
 - Dynamic artwork atmosphere: `src/hooks/useArtworkColors.ts` extracts a four-color palette
   with Skia (decode → 24×24 CPU surface via `Skia.Surface.MakeRaster` → bucket the pixels), cached per URL. The mini bar tints
@@ -357,7 +398,7 @@ getStoredBundlePath(applicationContext)`, `AppDelegate.swift` returns
   `useArtworkColors`, and `usePlayerBridge` prefetches the up-next cover on every track change.
 - Vertical song lists (album, JioSaavn playlist, your playlist, liked songs, history, an artist's
   songs) use
-  `LazyList` (`src/components/native/`): Compose `LazyColumn.Items` / SwiftUI
+  `LazyList` (`src/components/native/lazy-list/`): Compose `LazyColumn.Items` / SwiftUI
   `LazyVStack.ForEach` recycle rows natively, each `SongRow` hosted in an
   `RNHostView matchContents={{ vertical: true }}`; `header` scrolls with the rows, `bottomInset`
   pads the end. `overscanCount` is 25: at the default 10, rows were bound mid-fling and frames

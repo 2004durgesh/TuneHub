@@ -2,7 +2,7 @@ import { Alert, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Host, Switch } from '@expo/ui';
 import { AppIcon } from '@/components/app-icon';
-import { ThemedList, ThemedListItem } from '@/components/native/ThemedList';
+import { ThemedList, ThemedListItem } from '@/components/native/list/ThemedList';
 import { useSettingsStore } from '@/store/settingsStore';
 import { appVersion } from '@/services/ota';
 import { clearHistory } from '@/services/storage/history';

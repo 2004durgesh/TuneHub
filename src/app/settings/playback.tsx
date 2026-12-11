@@ -4,13 +4,13 @@ import { Stack } from 'expo-router';
 import { Host, Switch } from '@expo/ui';
 import * as Haptics from 'expo-haptics';
 import { AppIcon } from '@/components/app-icon';
-import { ThemedList, ThemedListItem } from '@/components/native/ThemedList';
+import { ThemedList, ThemedListItem } from '@/components/native/list/ThemedList';
 import { useSettingsStore } from '@/store/settingsStore';
 import {
   applyEqualizerPreset,
   setEqualizerEnabled as setEqEnabledService,
 } from '@/services/player';
-import { colors } from '@/theme';
+import { colors, fonts } from '@/theme';
 import type { AudioQuality } from '@/types';
 
 const QUALITY_OPTIONS: { value: AudioQuality; label: string; description: string }[] = [
@@ -68,6 +68,7 @@ export default function PlaybackSettingsScreen() {
           title: 'Playback',
           headerStyle: { backgroundColor: colors.background },
           headerTintColor: colors.text,
+          headerTitleStyle: { fontFamily: fonts.displayBold, fontSize: 20 },
           headerShadowVisible: false,
         }}
       />

@@ -10,6 +10,7 @@ const HISTORY_CAP = 20;
 type MusicStore = {
   searchHistory: string[];
   addSearchHistory: (q: string) => void;
+  removeSearchHistory: (q: string) => void;
   clearSearchHistory: () => void;
 };
 
@@ -38,6 +39,11 @@ export const useMusicStore = create<MusicStore>((set, get) => ({
     const capped = deduped.slice(0, HISTORY_CAP);
     persistHistory(capped);
     set({ searchHistory: capped });
+  },
+  removeSearchHistory: (q) => {
+    const next = get().searchHistory.filter((h) => h !== q);
+    persistHistory(next);
+    set({ searchHistory: next });
   },
   clearSearchHistory: () => {
     persistHistory([]);

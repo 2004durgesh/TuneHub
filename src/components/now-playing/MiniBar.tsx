@@ -3,21 +3,22 @@ import { useEffect } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
-import { AppIcon } from '@/components/app-icon';
+import { ThemedIconButton } from '@/components/native/button/ThemedIconButton';
+import { BusyIndicator } from '@/components/native/progress/BusyIndicator';
 import { useLikedSongs } from '@/hooks/useLikedSongs';
 import { MINI_PLAYER_HEIGHT } from '@/hooks/useMiniPlayerPlacement';
 import { getPlayedFraction, subscribePlayedFraction, usePlayer } from '@/hooks/usePlayer';
-import { useSettingsStore } from '@/store';
-import { colors, hexColors, spacing, timings, typography } from '@/theme';
+import { usePlayerStore, useSettingsStore } from '@/store';
+import { colors, playerTones, spacing, timings, typography } from '@/theme';
 import type { ArtworkColors } from '@/types';
 
 const PROGRESS_HEIGHT = 2;
+const PLAY_SIZE = 48;
 
 // NowPlaying draws the (morphing) artwork over this empty slot, so these must match the layout.
 export const MINI_ART_SIZE = 48;
-export const MINI_ART_LEFT = spacing.sm;
-export const MINI_ART_TOP =
-  PROGRESS_HEIGHT + (MINI_PLAYER_HEIGHT - PROGRESS_HEIGHT - MINI_ART_SIZE) / 2;
+export const MINI_ART_LEFT = spacing.xs;
+export const MINI_ART_TOP = (MINI_PLAYER_HEIGHT - MINI_ART_SIZE) / 2;
 
 type Props = {
   width: number;
@@ -25,11 +26,13 @@ type Props = {
   onExpand: () => void;
 };
 
-/** Collapsed now-playing bar: progress line, title, like / play / next. */
+/** Collapsed now-playing bar: artwork slot, title, like and play, progress line along the bottom. */
 export function MiniBar({ width, palette, onExpand }: Props) {
-  const { currentSong, isPlaying, togglePlayPause, next } = usePlayer();
+  const { currentSong, isPlaying, playbackState, togglePlayPause } = usePlayer();
   const { toggleLike, isLiked } = useLikedSongs();
   const dynamicAtmosphere = useSettingsStore((s) => s.dynamicAtmosphere);
+  const playbackError = usePlayerStore((s) => s.playbackError);
+  const tones = playerTones(palette, dynamicAtmosphere);
 
   // Fed straight from the store: the per-second position ticks never re-render the bar.
   const progress = useSharedValue(getPlayedFraction());
@@ -40,32 +43,30 @@ export function MiniBar({ width, palette, onExpand }: Props) {
   );
   const progressStyle = useAnimatedStyle(() => ({ width: trackWidth.value * progress.value }));
 
-  const tint = dynamicAtmosphere && palette ? palette.primary : null;
-  const tintStyle = useAnimatedStyle(() => ({
-    backgroundColor: tint ? withTiming(tint, timings.atmosphere) : hexColors.surface,
-  }));
+  // Fire-and-forget colour changes per track: CSS transitions on the UI thread.
+  const tintStyle = {
+    backgroundColor: tones.mini,
+    transitionProperty: 'backgroundColor',
+    transitionDuration: timings.atmosphere.duration,
+  } as const;
+  const lineStyle = {
+    backgroundColor: tones.line,
+    transitionProperty: 'backgroundColor',
+    transitionDuration: timings.atmosphere.duration,
+  } as const;
 
   if (!currentSong) return null;
   const liked = isLiked(currentSong.id);
 
   return (
     <View style={[styles.bar, { width }]}>
-      <Animated.View style={[styles.tint, tintStyle]} pointerEvents="none" />
-
-      <View
-        style={styles.progressTrack}
-        onLayout={(e) => {
-          trackWidth.set(e.nativeEvent.layout.width);
-        }}
-      >
-        <Animated.View style={[styles.progressFill, progressStyle]} />
-      </View>
+      <Animated.View style={[StyleSheet.absoluteFill, tintStyle]} pointerEvents="none" />
 
       <Pressable
         style={styles.content}
         onPress={onExpand}
         accessibilityRole="button"
-        accessibilityLabel="Open player"
+        accessibilityLabel={`Open player, ${currentSong.title}`}
       >
         <View style={styles.artSlot} />
 
@@ -73,33 +74,57 @@ export function MiniBar({ width, palette, onExpand }: Props) {
           <Text style={styles.title} numberOfLines={1}>
             {currentSong.title}
           </Text>
-          <Text style={styles.artist} numberOfLines={1}>
-            {currentSong.artistName}
-          </Text>
+          {playbackError ? (
+            <Text style={[styles.subtitle, styles.error]} numberOfLines={1}>
+              {"Couldn't play · Tap to retry"}
+            </Text>
+          ) : (
+            <Text style={[styles.subtitle, { color: tones.secondaryText }]} numberOfLines={1}>
+              {currentSong.artistName}
+            </Text>
+          )}
         </View>
+      </Pressable>
 
-        <Pressable
-          hitSlop={spacing.sm}
+      <View style={styles.actions}>
+        <ThemedIconButton
+          icon={liked ? 'heartFill' : 'heart'}
+          label={liked ? 'Unlike' : 'Like'}
           onPress={() => {
             void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
             toggleLike(currentSong);
           }}
-        >
-          <AppIcon
-            name={liked ? 'heartFill' : 'heart'}
-            size={20}
-            color={liked ? colors.like : colors.textSecondary}
+          color={liked ? colors.like : tones.secondaryText}
+          size={44}
+          iconSize={22}
+        />
+        <View style={styles.play}>
+          <ThemedIconButton
+            icon={isPlaying ? 'pause' : 'play'}
+            label={playbackError ? 'Retry' : isPlaying ? 'Pause' : 'Play'}
+            onPress={togglePlayPause}
+            variant="paper"
+            color={tones.mini}
+            size={PLAY_SIZE}
+            iconSize={22}
           />
-        </Pressable>
+          {playbackState === 'buffering' && (
+            <View style={styles.busy} pointerEvents="none">
+              <BusyIndicator size={PLAY_SIZE} color={tones.line} />
+            </View>
+          )}
+        </View>
+      </View>
 
-        <Pressable hitSlop={spacing.sm} onPress={togglePlayPause}>
-          <AppIcon name={isPlaying ? 'pause' : 'play'} size={24} color={colors.text} />
-        </Pressable>
-
-        <Pressable hitSlop={spacing.sm} onPress={next}>
-          <AppIcon name="next" size={24} color={colors.text} />
-        </Pressable>
-      </Pressable>
+      <View
+        style={styles.progressTrack}
+        onLayout={(e) => {
+          trackWidth.set(e.nativeEvent.layout.width);
+        }}
+        pointerEvents="none"
+      >
+        <Animated.View style={[styles.progressFill, progressStyle, lineStyle]} />
+      </View>
     </View>
   );
 }
@@ -107,28 +132,15 @@ export function MiniBar({ width, palette, onExpand }: Props) {
 const styles = StyleSheet.create({
   bar: {
     height: MINI_PLAYER_HEIGHT,
-  },
-  tint: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    opacity: 0.12,
-  },
-  progressTrack: {
-    height: PROGRESS_HEIGHT,
-    backgroundColor: colors.surfaceHigh,
-  },
-  progressFill: {
-    height: PROGRESS_HEIGHT,
-    backgroundColor: colors.accent,
+    flexDirection: 'row',
+    alignItems: 'center',
   },
   content: {
     flex: 1,
+    alignSelf: 'stretch',
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: MINI_ART_LEFT,
+    paddingLeft: MINI_ART_LEFT,
     gap: spacing.sm,
   },
   artSlot: {
@@ -137,14 +149,44 @@ const styles = StyleSheet.create({
   },
   textContainer: {
     flex: 1,
-    gap: spacing.xxs,
+    gap: 2,
   },
   title: {
     ...typography.bodyStrong,
+    fontSize: 15,
+    lineHeight: 20,
     color: colors.text,
   },
-  artist: {
-    ...typography.caption,
-    color: colors.textSecondary,
+  subtitle: {
+    ...typography.metadata,
+  },
+  error: {
+    color: colors.onErrorSurface,
+  },
+  actions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingRight: spacing.xs - 2,
+  },
+  play: {
+    width: PLAY_SIZE,
+    height: PLAY_SIZE,
+  },
+  busy: {
+    ...StyleSheet.absoluteFill,
+    opacity: 0.6,
+  },
+  progressTrack: {
+    position: 'absolute',
+    left: spacing.sm + 2,
+    right: spacing.sm + 2,
+    bottom: 0,
+    height: PROGRESS_HEIGHT,
+    borderRadius: 1,
+    backgroundColor: colors.track,
+  },
+  progressFill: {
+    height: PROGRESS_HEIGHT,
+    borderRadius: 1,
   },
 });

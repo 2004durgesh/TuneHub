@@ -28,12 +28,16 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#121318",
+          "backgroundColor": "#0D0D10",
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 76
         }
       ],
-      "react-native-nitro-ota"
+      "react-native-nitro-ota",
+      "expo-font",
+      "expo-image",
+      "expo-status-bar",
+      "./plugins/withAndroidReleaseConfig"
     ],
     "experiments": {
       "typedRoutes": true,

@@ -1,39 +1,17 @@
-import { StyleSheet, Text, View } from 'react-native';
-import { AppIcon } from '@/components/app-icon';
-import type { IconName } from '@/components/app-icon';
-import { colors, spacing, typography } from '@/theme';
+import type { StateAction } from './StatePanel';
+import { StatePanel } from './StatePanel';
 
 type Props = {
   title: string;
   subtitle?: string;
-  icon?: IconName;
+  action?: StateAction;
+  /** Breathing wave (start something) instead of the flat line (nothing here). */
+  invite?: boolean;
 };
 
-export function EmptyState({ title, subtitle, icon }: Props) {
+/** "Nothing here": flat wave glyph, neutral tone. */
+export function EmptyState({ title, subtitle, action, invite = false }: Props) {
   return (
-    <View style={styles.root}>
-      {icon != null && <AppIcon name={icon} size={40} color={colors.textTertiary} />}
-      <Text style={styles.title}>{title}</Text>
-      {subtitle != null && <Text style={styles.subtitle}>{subtitle}</Text>}
-    </View>
+    <StatePanel glyph={invite ? 'wave' : 'flat'} title={title} body={subtitle} primary={action} />
   );
 }
-
-const styles = StyleSheet.create({
-  root: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    gap: spacing.sm,
-  },
-  title: {
-    ...typography.bodyStrong,
-    color: colors.text,
-    textAlign: 'center',
-  },
-  subtitle: {
-    ...typography.metadata,
-    color: colors.textSecondary,
-    textAlign: 'center',
-  },
-});

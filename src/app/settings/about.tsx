@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Stack } from 'expo-router';
 import { Host } from '@expo/ui';
 import { AppIcon, type IconName } from '@/components/app-icon';
-import { ThemedList, ThemedListItem } from '@/components/native/ThemedList';
+import { ThemedList, ThemedListItem } from '@/components/native/list/ThemedList';
 import { useHasActiveDownloads } from '@/hooks/useDownloads';
 import {
   appVersion,
@@ -18,7 +18,7 @@ import {
   type Release,
 } from '@/services/ota';
 import { useOtaStore } from '@/store';
-import { colors } from '@/theme';
+import { colors, fonts } from '@/theme';
 
 type ReleaseCheck =
   { state: 'idle' | 'checking' | 'error' } | { state: 'done'; release: Release | null };
@@ -70,6 +70,7 @@ export default function AboutScreen() {
           title: 'About',
           headerStyle: { backgroundColor: colors.background },
           headerTintColor: colors.text,
+          headerTitleStyle: { fontFamily: fonts.displayBold, fontSize: 20 },
           headerShadowVisible: false,
         }}
       />

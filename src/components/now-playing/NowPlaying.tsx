@@ -22,21 +22,27 @@ import { useArtworkColors } from '@/hooks/useArtworkColors';
 import { MINI_PLAYER_HEIGHT, useMiniPlayerPlacement } from '@/hooks/useMiniPlayerPlacement';
 import { PerfProfiler, PerfRun } from '@/perf/perfHarness';
 import { usePlayerStore, useSettingsStore } from '@/store';
-import { colors, radii, spacing, springs, timings } from '@/theme';
+import { colors, playerTones, radii, spacing, springs, timings } from '@/theme';
+import type { ArtworkColors } from '@/types';
 import { FullPlayer, fullArtworkSize, fullArtworkTop, type Panel } from './FullPlayer';
 import { MINI_ART_LEFT, MINI_ART_SIZE, MINI_ART_TOP, MiniBar } from './MiniBar';
 
 const SIDE = spacing.xs;
-const HAIRLINE = StyleSheet.hairlineWidth;
+const HAIRLINE = 1;
 const SWIPE_VELOCITY = 600;
 const LYRICS_OPEN_AT = 0.4;
 const ART_SHRINK = 0.08;
 const DRAG_PLAYER = 0;
 const DRAG_LYRICS = 1;
 const DRAG_PENDING = 2;
-// Theme colors resolve to hex strings at runtime on every platform.
-const MINI_BG = colors.surfaceElevated as string;
-const FULL_BG = colors.background as string;
+const MINI_BG = colors.surfaceHigh;
+const FULL_BG = colors.background;
+const FAILED_OPACITY = { art: 0.3, backdrop: 0.35 } as const;
+
+// Shared with Home's header glow and the full player, which read it from the store.
+function publishPalette(palette: ArtworkColors | null) {
+  usePlayerStore.getState().setArtworkColors(palette);
+}
 
 /**
  * The mini player and the full player as ONE surface. `progress` (0 = mini, 1 = full) morphs the
@@ -60,6 +66,8 @@ function NowPlayingSurface() {
   const reducedMotion = useSettingsStore((s) => s.reducedMotion);
   const dynamicAtmosphere = useSettingsStore((s) => s.dynamicAtmosphere);
   const palette = useArtworkColors(currentSong?.artworkUrl);
+  const playbackError = usePlayerStore((s) => s.playbackError);
+  const tones = playerTones(palette, dynamicAtmosphere);
   const placement = useMiniPlayerPlacement();
   const { width: W, height: H } = useSafeAreaFrame();
   const insets = useSafeAreaInsets();
@@ -86,6 +94,8 @@ function NowPlayingSurface() {
   const revealTravel = artSize * 0.6;
 
   // Shared values use .get()/.set() (not .value) so React Compiler allows writes in callbacks.
+
+  useEffect(() => publishPalette(palette), [palette]);
 
   // Spring between the tab-bar and screen-edge positions on route changes.
   useEffect(() => {
@@ -238,7 +248,7 @@ function NowPlayingSurface() {
       left: interpolate(p, [0, 1], [SIDE, 0]),
       width: interpolate(p, [0, 1], [miniWidth, W]),
       height: interpolate(p, [0, 1], [MINI_PLAYER_HEIGHT, H]),
-      borderRadius: interpolate(p, [0, 1], [radii.card, 0]),
+      borderRadius: interpolate(p, [0, 1], [radii.lg, 0]),
       borderWidth: interpolate(p, [0, 0.2], [HAIRLINE, 0], Extrapolation.CLAMP),
       backgroundColor: interpolateColor(p, [0, 1], [MINI_BG, FULL_BG]),
     };
@@ -260,14 +270,16 @@ function NowPlayingSurface() {
   const miniStyle = useAnimatedStyle(() => ({
     opacity: interpolate(progress.value, [0, 0.25], [1, 0], Extrapolation.CLAMP),
   }));
+  const backdropDim = playbackError ? FAILED_OPACITY.backdrop : 1;
   const backdropStyle = useAnimatedStyle(() => ({
-    opacity: interpolate(progress.value, [0, 0.5], [0, 1], Extrapolation.CLAMP),
+    opacity: interpolate(progress.value, [0, 0.5], [0, backdropDim], Extrapolation.CLAMP),
   }));
   const chromeStyle = useAnimatedStyle(() => ({
     opacity: interpolate(progress.value, [0.6, 1], [0, 1], Extrapolation.CLAMP),
     transform: [{ translateY: interpolate(progress.value, [0, 1], [32, 0]) }],
   }));
 
+  const artDim = playbackError ? FAILED_OPACITY.art : 1;
   // The artwork is one full-size canvas, moved and scaled from the mini slot to the hero slot.
   // Revealing lyrics/queue lifts, shrinks and fades it out of its slot.
   const artStyle = useAnimatedStyle(() => {
@@ -282,7 +294,7 @@ function NowPlayingSurface() {
     // RN scales around the center, so shift by half the shrinkage to pin the top-left corner.
     const shift = (artSize - size) / 2;
     return {
-      opacity: 1 - r,
+      opacity: (1 - r) * interpolate(p, [0, 1], [1, artDim]),
       transform: [{ translateX: x - shift }, { translateY: y - shift }, { scale: size / artSize }],
     };
   });
@@ -290,7 +302,7 @@ function NowPlayingSurface() {
   const artRadius = useDerivedValue(() => {
     const p = progress.value;
     const size = interpolate(p, [0, 1], [MINI_ART_SIZE, artSize]);
-    return interpolate(p, [0, 1], [radii.sm, radii.artwork]) * (artSize / size);
+    return interpolate(p, [0, 1], [radii.sm, radii.xl]) * (artSize / size);
   });
 
   return (
@@ -305,7 +317,7 @@ function NowPlayingSurface() {
               {dynamicAtmosphere && (
                 <Animated.View style={[StyleSheet.absoluteFill, backdropStyle]}>
                   <PerfProfiler id="PlayerBackdrop">
-                    <PlayerBackdrop palette={palette} animate={!reducedMotion} />
+                    <PlayerBackdrop palette={palette} base={tones.base} animate={!reducedMotion} />
                   </PerfProfiler>
                 </Animated.View>
               )}
@@ -362,7 +374,7 @@ const styles = StyleSheet.create({
   container: {
     position: 'absolute',
     overflow: 'hidden',
-    borderColor: colors.border,
+    borderColor: colors.hairline,
   },
   fullLayer: {
     position: 'absolute',

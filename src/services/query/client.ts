@@ -3,7 +3,8 @@ import {
   persistQueryClientSubscribe,
   type PersistedClient,
 } from '@tanstack/query-persist-client-core';
-import { focusManager, hydrate, QueryClient } from '@tanstack/react-query';
+import { focusManager, hydrate, onlineManager, QueryClient } from '@tanstack/react-query';
+import * as Network from 'expo-network';
 import { AppState } from 'react-native';
 import { createMMKV } from 'react-native-mmkv';
 
@@ -65,5 +66,17 @@ focusManager.setEventListener((setFocused) => {
   const subscription = AppState.addEventListener('change', (state) =>
     setFocused(state === 'active'),
   );
+  return () => subscription.remove();
+});
+
+// Offline pauses queries and shows the offline states; reconnecting refetches what's stale.
+const reachable = (state: Network.NetworkState) =>
+  state.isInternetReachable ?? state.isConnected ?? true;
+
+onlineManager.setEventListener((setOnline) => {
+  void Network.getNetworkStateAsync()
+    .then((state) => setOnline(reachable(state)))
+    .catch(() => {});
+  const subscription = Network.addNetworkStateListener((state) => setOnline(reachable(state)));
   return () => subscription.remove();
 });

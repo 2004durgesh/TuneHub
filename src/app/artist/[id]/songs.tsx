@@ -1,26 +1,41 @@
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
 
-import { AddToPlaylistSheet } from '@/components/AddToPlaylistSheet';
-import { AppIcon } from '@/components/app-icon';
-import { LazyList } from '@/components/native/LazyList';
-import { SongActionSheet } from '@/components/SongActionSheet';
-import { SONG_ROW_HEIGHT, SongRow } from '@/components/SongRow';
+import { downloadedOnly, shuffled } from '@/components/collection/collectionUtils';
+import { type AddingState, CollectionView } from '@/components/collection/CollectionView';
+import { ThemedButton } from '@/components/native/button/ThemedButton';
+import { BusyIndicator } from '@/components/native/progress/BusyIndicator';
 import { EmptyState } from '@/components/states/EmptyState';
 import { ErrorState } from '@/components/states/ErrorState';
-import { LoadingState } from '@/components/states/LoadingState';
+import { InlineError } from '@/components/states/InlineError';
+import { Skeleton, songRowShapes } from '@/components/states/Skeleton';
 import { useArtistSongs } from '@/hooks/queries';
-import { useMiniPlayerInset } from '@/hooks/useMiniPlayerPlacement';
-import { playSongs, useCurrentSongId } from '@/hooks/usePlayer';
-import { colors, radii, screenPadding, spacing, typography } from '@/theme';
+import { useOnline } from '@/hooks/useOnline';
+import { playSongs } from '@/hooks/usePlayer';
+import { colors, screenPadding, spacing } from '@/theme';
 import type { Song } from '@/types';
+
+function SongsSkeleton() {
+  const { width: window } = useWindowDimensions();
+  const width = window - screenPadding * 2;
+  return (
+    <View style={styles.skeleton}>
+      <Skeleton
+        shapes={songRowShapes(8, width)}
+        width={width}
+        height={8 * 64}
+        label="Loading songs"
+      />
+    </View>
+  );
+}
 
 /** Every song by an artist, most popular first, loaded page by page as you scroll. */
 export default function ArtistSongsScreen() {
   const { id, name } = useLocalSearchParams<{ id: string; name?: string }>();
-  const miniPlayerInset = useMiniPlayerInset();
-  const currentSongId = useCurrentSongId();
+  const router = useRouter();
+  const online = useOnline();
 
   const {
     data: songs,
@@ -32,10 +47,9 @@ export default function ArtistSongsScreen() {
     fetchNextPage,
     refetch,
   } = useArtistSongs(id);
-  const [menuSong, setMenuSong] = useState<Song | null>(null);
-  const [addingSong, setAddingSong] = useState<Song | null>(null);
+  const [adding, setAdding] = useState<AddingState>(null);
 
-  // A failed page waits for Try again instead of retrying on every scroll to the end.
+  // A failed page waits for Retry instead of retrying on every scroll to the end.
   const loadMore = () => {
     if (hasNextPage && !isFetching && !isFetchNextPageError) void fetchNextPage();
   };
@@ -47,142 +61,85 @@ export default function ArtistSongsScreen() {
       <>
         {title}
         {songs ? (
-          <EmptyState icon="artist" title="No songs yet" />
+          <EmptyState
+            title="No songs yet"
+            subtitle="JioSaavn doesn't list any songs for this artist yet."
+          />
         ) : isError && !isFetching ? (
           <ErrorState
-            message="Could not load songs. Please try again."
+            title="Couldn't load these songs"
+            message="The connection dropped while loading."
             onRetry={() => void refetch()}
+            secondary={{ label: 'Go back', onPress: () => router.back() }}
           />
         ) : (
-          <LoadingState message="Loading songs…" />
+          <SongsSkeleton />
         )}
       </>
     );
   }
 
-  const handleShuffle = () => {
-    const shuffled = [...songs].sort(() => Math.random() - 0.5);
-    void playSongs(shuffled, 0);
+  const playable = (): Song[] => (online ? songs : downloadedOnly(songs));
+  const handlePlay = (song?: Song) => {
+    const list = playable();
+    if (list.length === 0) return;
+    const index = song ? list.findIndex((s) => s.id === song.id) : 0;
+    void playSongs(list, Math.max(index, 0));
   };
 
   return (
     <>
       {title}
-      <LazyList
-        data={songs}
-        estimatedItemSize={SONG_ROW_HEIGHT}
-        keyExtractor={(song) => song.id}
-        bottomInset={spacing.xxl + miniPlayerInset}
+      <CollectionView
+        songs={songs}
+        onPlay={(song) => handlePlay(song)}
         onEndReached={loadMore}
+        adding={adding}
+        setAdding={setAdding}
         header={
-          <View style={styles.actionRow}>
-            <Pressable
-              style={({ pressed }) => [
-                styles.actionButton,
-                styles.playButton,
-                pressed && styles.pressed,
-              ]}
-              onPress={() => void playSongs(songs, 0)}
-            >
-              <AppIcon name="play" size={18} color={colors.onAccent} />
-              <Text style={styles.playButtonText}>Play All</Text>
-            </Pressable>
-            <Pressable
-              style={({ pressed }) => [
-                styles.actionButton,
-                styles.shuffleButton,
-                pressed && styles.pressed,
-              ]}
-              onPress={handleShuffle}
-            >
-              <AppIcon name="shuffle" size={18} color={colors.accent} />
-              <Text style={styles.shuffleButtonText}>Shuffle</Text>
-            </Pressable>
+          <View style={styles.actions}>
+            <ThemedButton label="Play all" onPress={() => handlePlay()} />
+            <ThemedButton
+              label="Shuffle"
+              onPress={() => {
+                const list = playable();
+                if (list.length > 0) void playSongs(shuffled(list), 0);
+              }}
+              variant="tonal"
+            />
           </View>
         }
         footer={
           isFetchingNextPage ? (
             <View style={styles.footer}>
-              <ActivityIndicator color={colors.accent} />
+              <BusyIndicator accessibilityLabel="Loading more songs" />
             </View>
           ) : isFetchNextPageError ? (
-            <Pressable
-              onPress={() => void fetchNextPage()}
-              style={({ pressed }) => [styles.footer, pressed && styles.pressed]}
-              accessibilityRole="button"
-            >
-              <Text style={styles.footerText}>Couldn&apos;t load more songs</Text>
-              <Text style={styles.retryText}>Try again</Text>
-            </Pressable>
+            <InlineError
+              title="More songs didn't load"
+              onRetry={() => void fetchNextPage()}
+              style={styles.footerError}
+            />
           ) : undefined
         }
-        renderItem={({ item, index }) => (
-          <SongRow
-            song={item}
-            onPress={() => void playSongs(songs, index)}
-            onLongPress={setMenuSong}
-            isPlaying={currentSongId === item.id}
-          />
-        )}
       />
-      <SongActionSheet
-        song={menuSong}
-        onClose={() => setMenuSong(null)}
-        onAddToPlaylist={() => setAddingSong(menuSong)}
-      />
-      <AddToPlaylistSheet songs={addingSong && [addingSong]} onClose={() => setAddingSong(null)} />
     </>
   );
 }
 
 const styles = StyleSheet.create({
-  actionRow: {
+  skeleton: {
+    paddingTop: spacing.sm,
+    paddingHorizontal: screenPadding,
+    backgroundColor: colors.background,
+  },
+  actions: {
     flexDirection: 'row',
-    gap: spacing.sm,
+    gap: spacing.xs + 2,
     paddingHorizontal: screenPadding,
     paddingTop: spacing.sm,
     paddingBottom: spacing.md,
   },
-  actionButton: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.xs,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.sm,
-    borderRadius: radii.sm,
-  },
-  playButton: {
-    backgroundColor: colors.accent,
-  },
-  shuffleButton: {
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  playButtonText: {
-    ...typography.bodyStrong,
-    color: colors.onAccent,
-  },
-  shuffleButtonText: {
-    ...typography.bodyStrong,
-    color: colors.accent,
-  },
-  pressed: {
-    opacity: 0.7,
-  },
-  footer: {
-    alignItems: 'center',
-    gap: spacing.xxs,
-    paddingVertical: spacing.lg,
-  },
-  footerText: {
-    ...typography.metadata,
-    color: colors.textSecondary,
-  },
-  retryText: {
-    ...typography.bodyStrong,
-    color: colors.accent,
-  },
+  footer: { alignItems: 'center', paddingVertical: spacing.lg },
+  footerError: { marginHorizontal: screenPadding, marginVertical: spacing.md },
 });

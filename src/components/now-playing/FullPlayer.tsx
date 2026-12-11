@@ -1,64 +1,105 @@
-import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useRouter } from 'expo-router';
+import { useEffect, useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn, type SharedValue, useAnimatedStyle } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AddToPlaylistSheet } from '@/components/AddToPlaylistSheet';
-import { AppIcon } from '@/components/app-icon';
-import { SeekSlider } from '@/components/native/SeekSlider';
+import { ThemedButton } from '@/components/native/button/ThemedButton';
+import { ThemedIconButton } from '@/components/native/button/ThemedIconButton';
+import { BusyIndicator } from '@/components/native/progress/BusyIndicator';
+import { SeekSlider } from '@/components/native/slider/SeekSlider';
 import { SongActionSheet } from '@/components/SongActionSheet';
+import { StateGlyph } from '@/components/states/StateGlyph';
 import { useLikedSongs } from '@/hooks/useLikedSongs';
-import { PerfProfiler } from '@/perf/perfHarness';
 import { usePlaybackProgress, usePlayer } from '@/hooks/usePlayer';
-import { setRepeat as setRepeatService, shuffleUpcoming } from '@/services/player';
-import { usePlayerStore } from '@/store';
-import { colors, screenPadding, spacing, typography } from '@/theme';
+import { PerfProfiler } from '@/perf/perfHarness';
+import { setRepeat as setRepeatService, shuffleUpcoming, useQueue } from '@/services/player';
+import { usePlayerStore, useSettingsStore } from '@/store';
+import { colors, motion, playerTones, radii, spacing, tabularNums, typography } from '@/theme';
 import type { RepeatMode, Song } from '@/types';
 import { LyricsPanel } from './LyricsPanel';
 import { QueuePanel } from './QueuePanel';
 
-const ICON_BTN_SIZE = 44;
-const INFO_BTN_SIZE = 40;
-const CLOSE_BTN_SIZE = 32;
-const PLAY_BTN_SIZE = 56;
+const HEADER_HEIGHT = 48;
+const SIDE_PADDING = spacing.lg;
 
 export type Panel = 'lyrics' | 'queue' | null;
 
 // NowPlaying draws the (morphing) artwork over the empty artwork slot below, so its frame is
 // derived from the same layout: top padding + header row + header margin.
 export function fullArtworkTop(insetTop: number): number {
-  return insetTop + spacing.sm + ICON_BTN_SIZE + spacing.lg;
+  return insetTop + spacing.xs + HEADER_HEIGHT + spacing.lg;
 }
 export function fullArtworkSize(width: number): number {
-  return width - spacing.xl * 2;
+  return width - SIDE_PADDING * 2;
 }
 
 const REPEAT_CYCLE: RepeatMode[] = ['off', 'Playlist', 'track'];
-const PANEL_TITLE = { lyrics: 'LYRICS', queue: 'YOUR QUEUE' } as const;
+const PANEL_TITLE = { lyrics: 'LYRICS', queue: 'UP NEXT' } as const;
 
 function formatTime(s: number): string {
   const m = Math.floor(s / 60);
   return `${m}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 }
 
+/** True once `active` has held for `delay` ms, so brief buffering doesn't flash a spinner. */
+function useDelayed(active: boolean, delay: number): boolean {
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    if (!active) return;
+    const timer = setTimeout(() => setShown(true), delay);
+    return () => {
+      clearTimeout(timer);
+      setShown(false);
+    };
+  }, [active, delay]);
+  return active && shown;
+}
+
 // Its own component so the per-second position updates re-render only this row.
-function ProgressRow({ onSeek }: { onSeek: (seconds: number) => void }) {
+function ProgressRow({
+  onSeek,
+  secondaryText,
+}: {
+  onSeek: (s: number) => void;
+  secondaryText: string;
+}) {
   const { position, duration } = usePlaybackProgress();
+  const playbackState = usePlayerStore((s) => s.playbackState);
+  const playbackError = usePlayerStore((s) => s.playbackError);
   const [scrub, setScrub] = useState<number | null>(null);
+  const buffering = useDelayed(playbackState === 'buffering', motion.spinner.showAfter);
+  const middle = buffering ? 'Buffering…' : playbackError ? 'Stopped' : null;
 
   return (
-    <View style={styles.progressRow}>
-      <Text style={styles.timeText}>{formatTime(scrub ?? position)}</Text>
+    <View style={styles.progress}>
       <SeekSlider
-        style={styles.slider}
         value={position}
         max={duration}
         onScrub={setScrub}
         onSeek={onSeek}
+        playing={playbackState === 'playing'}
       />
-      <Text style={styles.timeText}>{formatTime(duration)}</Text>
+      <View style={styles.times}>
+        <Text style={[styles.time, { color: secondaryText }]}>{formatTime(scrub ?? position)}</Text>
+        {middle != null && (
+          <View style={styles.status}>
+            {buffering && <BusyIndicator size={16} color={secondaryText} />}
+            <Text style={[styles.time, { color: secondaryText }]}>{middle}</Text>
+          </View>
+        )}
+        <Text style={[styles.time, { color: secondaryText }]}>{formatTime(duration)}</Text>
+      </View>
     </View>
   );
+}
+
+/** "Up next · {title}", from the live queue. */
+function useUpNextTitle(currentId: string | undefined): string | null {
+  const { queue } = useQueue();
+  const at = queue.findIndex((s) => s.id === currentId);
+  return at >= 0 && at + 1 < queue.length ? queue[at + 1].title : null;
 }
 
 type Props = {
@@ -86,8 +127,14 @@ export function FullPlayer({
   onCollapse,
 }: Props) {
   const insets = useSafeAreaInsets();
+  const router = useRouter();
   const { currentSong, isPlaying, togglePlayPause, next, previous, seek } = usePlayer();
   const { isLiked, toggleLike } = useLikedSongs();
+  const artworkColors = usePlayerStore((s) => s.artworkColors);
+  const playbackError = usePlayerStore((s) => s.playbackError);
+  const dynamicAtmosphere = useSettingsStore((s) => s.dynamicAtmosphere);
+  const tones = playerTones(artworkColors, dynamicAtmosphere);
+  const upNext = useUpNextTitle(currentSong?.id);
 
   const repeat = usePlayerStore((s) => s.repeat);
   const shuffle = usePlayerStore((s) => s.shuffle);
@@ -98,8 +145,7 @@ export function FullPlayer({
   const [addToPlaylistSong, setAddToPlaylistSong] = useState<Song | null>(null);
 
   const liked = currentSong ? isLiked(currentSong.id) : false;
-  const repeatColor = repeat !== 'off' ? colors.accent : colors.textSecondary;
-  const shuffleColor = shuffle ? colors.accent : colors.textSecondary;
+  const artSize = fullArtworkSize(width);
 
   const panelStyle = useAnimatedStyle(() => ({
     opacity: reveal.value,
@@ -118,128 +164,162 @@ export function FullPlayer({
     if (enabling) void shuffleUpcoming();
   };
 
-  const handleQueue = () => (panel === 'queue' ? onClosePanel() : onOpenPanel('queue'));
+  const togglePanel = (target: Exclude<Panel, null>) =>
+    panel === target ? onClosePanel() : onOpenPanel(target);
+
+  const openArtist = () => {
+    if (currentSong?.artistId) router.push(`/artist/${currentSong.artistId}`);
+  };
 
   return (
     <View
       style={[
         styles.container,
-        { width, height, paddingTop: insets.top + spacing.sm, paddingBottom: insets.bottom },
+        {
+          width,
+          height,
+          paddingTop: insets.top + spacing.xs,
+          paddingBottom: insets.bottom + spacing.sm,
+        },
       ]}
     >
       <View style={styles.header}>
-        <Pressable
-          style={styles.iconBtn}
-          onPress={onCollapse}
-          hitSlop={8}
-          accessibilityLabel="Close player"
-        >
-          <AppIcon name="chevronDown" size={24} color={colors.text} />
-        </Pressable>
-        <Text style={styles.headerTitle}>{panel ? PANEL_TITLE[panel] : 'NOW PLAYING'}</Text>
-        <Pressable style={styles.iconBtn} onPress={() => setSheetSong(currentSong)} hitSlop={8}>
-          <AppIcon name="more" size={24} color={colors.text} />
-        </Pressable>
+        <ThemedIconButton icon="chevronDown" label="Close player" onPress={onCollapse} />
+        <View style={styles.headerText}>
+          <Text style={[styles.overline, { color: tones.secondaryText }]}>
+            {panel ? PANEL_TITLE[panel] : 'NOW PLAYING'}
+          </Text>
+          {currentSong?.albumName ? (
+            <Text style={styles.headerAlbum} numberOfLines={1}>
+              {currentSong.albumName}
+            </Text>
+          ) : null}
+        </View>
+        <ThemedIconButton
+          icon="more"
+          label="Song options"
+          onPress={() => setSheetSong(currentSong)}
+        />
       </View>
 
-      <View style={[styles.artworkSlot, { height: fullArtworkSize(width) }]}>
+      <View style={[styles.artworkSlot, { height: artSize }]}>
         {content && (
           <Animated.View style={[styles.panel, panelStyle]}>
             <View style={styles.panelBar}>
-              <Pressable
-                style={styles.closeBtn}
+              <Text style={[styles.overline, { color: tones.secondaryText }]}>
+                {PANEL_TITLE[content]}
+              </Text>
+              <ThemedIconButton
+                icon="close"
+                label={content === 'lyrics' ? 'Close lyrics' : 'Close queue'}
                 onPress={onClosePanel}
-                hitSlop={8}
-                accessibilityLabel={content === 'lyrics' ? 'Close lyrics' : 'Close queue'}
-              >
-                <AppIcon name="close" size={16} color={colors.text} />
-              </Pressable>
+                size={44}
+              />
             </View>
-            <Animated.View key={content} style={styles.panel} entering={FadeIn.duration(200)}>
+            <Animated.View key={content} style={styles.panelBody} entering={FadeIn.duration(200)}>
               <PerfProfiler id={content === 'lyrics' ? 'LyricsPanel' : 'QueuePanel'}>
                 {content === 'lyrics' ? <LyricsPanel /> : <QueuePanel />}
               </PerfProfiler>
             </Animated.View>
           </Animated.View>
         )}
+        {!content && playbackError && (
+          <View style={styles.failedWrap}>
+            <View style={styles.failedCard}>
+              <StateGlyph variant="broken" tone="error" width={120} />
+              <Text style={styles.failedTitle} accessibilityRole="header">
+                {"Couldn't play this song"}
+              </Text>
+              <Text style={styles.failedBody}>
+                The stream failed three times. You may be offline.
+              </Text>
+              <View style={styles.failedActions}>
+                <ThemedButton label="Try again" onPress={togglePlayPause} size="compact" fill />
+                <ThemedButton
+                  label="Skip"
+                  onPress={() => void next()}
+                  variant="tonal"
+                  size="compact"
+                  fill
+                />
+              </View>
+            </View>
+          </View>
+        )}
       </View>
 
       <View style={styles.infoRow}>
-        <View style={styles.infoSide}>
-          <Pressable
-            style={styles.infoBtn}
-            onPress={() => currentSong && toggleLike(currentSong)}
-            hitSlop={4}
-            accessibilityLabel={liked ? 'Unlike' : 'Like'}
-          >
-            <AppIcon
-              name={liked ? 'heartFill' : 'heart'}
-              size={24}
-              color={liked ? colors.like : colors.textSecondary}
-            />
-          </Pressable>
-        </View>
+        <ThemedIconButton
+          icon={liked ? 'heartFill' : 'heart'}
+          label={liked ? 'Unlike' : 'Like'}
+          onPress={() => currentSong && toggleLike(currentSong)}
+          color={liked ? colors.like : tones.secondaryText}
+          size={44}
+        />
         <View style={styles.titleArea}>
           <Text style={styles.title} numberOfLines={1}>
             {currentSong?.title ?? '—'}
           </Text>
-          <Text style={styles.artist} numberOfLines={1}>
+          <Text
+            style={[styles.artist, { color: tones.secondaryText }]}
+            numberOfLines={1}
+            onPress={openArtist}
+            accessibilityRole="link"
+          >
             {currentSong?.artistName ?? '—'}
           </Text>
         </View>
-        <View style={[styles.infoSide, styles.infoSideEnd]}>
-          <Pressable
-            style={styles.infoBtn}
-            onPress={handleShuffle}
-            hitSlop={4}
-            accessibilityLabel="Shuffle"
-            accessibilityState={{ selected: shuffle }}
-          >
-            <AppIcon name="shuffle" size={22} color={shuffleColor} />
-          </Pressable>
-          <Pressable
-            style={styles.infoBtn}
-            onPress={handleRepeat}
-            hitSlop={4}
-            accessibilityLabel="Repeat"
-            accessibilityState={{ selected: repeat !== 'off' }}
-          >
-            <AppIcon
-              name={repeat === 'track' ? 'repeatOne' : 'repeat'}
-              size={22}
-              color={repeatColor}
-            />
-          </Pressable>
-        </View>
+        <ThemedIconButton
+          icon="shuffle"
+          label={shuffle ? 'Shuffle on' : 'Shuffle off'}
+          onPress={handleShuffle}
+          color={shuffle ? colors.accent : tones.secondaryText}
+          size={44}
+        />
+        <ThemedIconButton
+          icon={repeat === 'track' ? 'repeatOne' : 'repeat'}
+          label={repeat === 'off' ? 'Repeat off' : repeat === 'track' ? 'Repeat one' : 'Repeat all'}
+          onPress={() => void handleRepeat()}
+          color={repeat !== 'off' ? colors.accent : tones.secondaryText}
+          size={44}
+        />
       </View>
 
       <PerfProfiler id="ProgressRow">
-        <ProgressRow onSeek={seek} />
+        <ProgressRow onSeek={seek} secondaryText={tones.secondaryText} />
       </PerfProfiler>
 
-      <View style={styles.mainControls}>
-        <Pressable style={styles.iconBtn} onPress={previous} hitSlop={8}>
-          <AppIcon name="prev" size={32} color={colors.text} />
-        </Pressable>
-        <Pressable style={styles.playBtn} onPress={togglePlayPause} hitSlop={8}>
-          <AppIcon name={isPlaying ? 'pause' : 'play'} size={36} color={colors.text} />
-        </Pressable>
-        <Pressable style={styles.iconBtn} onPress={next} hitSlop={8}>
-          <AppIcon name="next" size={32} color={colors.text} />
-        </Pressable>
+      <View style={styles.controls}>
+        <ThemedIconButton icon="prev" label="Previous" onPress={previous} size={56} iconSize={30} />
+        <ThemedIconButton
+          icon={isPlaying ? 'pause' : 'play'}
+          label={isPlaying ? 'Pause' : 'Play'}
+          onPress={togglePlayPause}
+          variant="paper"
+          color={tones.mini}
+          size={80}
+          iconSize={34}
+        />
+        <ThemedIconButton icon="next" label="Next" onPress={next} size={56} iconSize={30} />
       </View>
 
-      <Pressable
-        style={styles.queueBtn}
-        onPress={handleQueue}
-        hitSlop={8}
-        accessibilityRole="button"
-        accessibilityState={{ expanded: panel === 'queue' }}
-      >
-        <Text style={[styles.queueText, panel === 'queue' && styles.queueTextActive]}>
-          Your Queue
-        </Text>
-      </Pressable>
+      <View style={styles.bottomRow}>
+        <ThemedButton
+          label="Lyrics"
+          onPress={() => togglePanel('lyrics')}
+          variant={panel === 'lyrics' ? 'tonal' : 'text'}
+          size="compact"
+          color={panel === 'lyrics' ? colors.accent : colors.text}
+        />
+        <ThemedButton
+          label={upNext ? `Up next · ${upNext}` : 'Your queue'}
+          onPress={() => togglePanel('queue')}
+          variant={panel === 'queue' ? 'tonal' : 'text'}
+          size="compact"
+          color={panel === 'queue' ? colors.accent : colors.text}
+          style={styles.queueButton}
+        />
+      </View>
 
       <SongActionSheet
         song={sheetSong}
@@ -256,116 +336,133 @@ export function FullPlayer({
 
 const styles = StyleSheet.create({
   container: {
-    paddingHorizontal: screenPadding,
+    paddingHorizontal: SIDE_PADDING,
   },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    height: ICON_BTN_SIZE,
+    height: HEADER_HEIGHT,
+    marginHorizontal: -spacing.sm,
     marginBottom: spacing.lg,
   },
-  headerTitle: {
-    ...typography.caption,
-    color: colors.textSecondary,
-    textTransform: 'uppercase',
-    letterSpacing: 1.5,
+  headerText: {
+    flex: 1,
+    alignItems: 'center',
+  },
+  overline: {
+    ...typography.overline,
+  },
+  headerAlbum: {
+    ...typography.label,
+    color: colors.text,
+    marginTop: 2,
   },
   artworkSlot: {
     marginBottom: spacing.lg,
   },
   panel: {
     flex: 1,
+    borderRadius: radii.xl,
+    backgroundColor: colors.panelGlass,
+    overflow: 'hidden',
   },
   panelBar: {
     flexDirection: 'row',
-    justifyContent: 'flex-end',
-    marginBottom: spacing.xxs,
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingLeft: spacing.ml,
+    paddingRight: spacing.xxs,
+    height: 52,
   },
-  closeBtn: {
-    width: CLOSE_BTN_SIZE,
-    height: CLOSE_BTN_SIZE,
-    borderRadius: CLOSE_BTN_SIZE / 2,
+  panelBody: {
+    flex: 1,
+  },
+  failedWrap: {
+    ...StyleSheet.absoluteFill,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.surfaceHigh,
+    paddingHorizontal: spacing.ml,
+  },
+  failedCard: {
+    alignSelf: 'stretch',
+    alignItems: 'center',
+    padding: spacing.ml,
+    borderRadius: radii.xl,
+    backgroundColor: colors.surface,
+  },
+  failedTitle: {
+    ...typography.sectionHeader,
+    color: colors.text,
+    textAlign: 'center',
+    marginTop: spacing.sm,
+  },
+  failedBody: {
+    ...typography.bodySmall,
+    fontSize: 14,
+    lineHeight: 20,
+    color: colors.textSecondary,
+    textAlign: 'center',
+    marginTop: spacing.xxs,
+  },
+  failedActions: {
+    flexDirection: 'row',
+    gap: spacing.xs,
+    marginTop: spacing.md,
+    alignSelf: 'stretch',
   },
   infoRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: spacing.lg,
-  },
-  infoSide: {
-    width: INFO_BTN_SIZE * 2,
-    flexDirection: 'row',
-  },
-  infoSideEnd: {
-    justifyContent: 'flex-end',
-  },
-  infoBtn: {
-    width: INFO_BTN_SIZE,
-    height: INFO_BTN_SIZE,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  iconBtn: {
-    width: ICON_BTN_SIZE,
-    height: ICON_BTN_SIZE,
-    alignItems: 'center',
-    justifyContent: 'center',
+    gap: spacing.xxs,
+    marginHorizontal: -spacing.sm,
   },
   titleArea: {
     flex: 1,
-    alignItems: 'center',
-    paddingHorizontal: spacing.xs,
+    paddingHorizontal: spacing.xxs,
   },
   title: {
-    ...typography.sectionHeader,
-    fontWeight: '700',
+    ...typography.playerTitle,
     color: colors.text,
   },
   artist: {
-    ...typography.body,
-    color: colors.textSecondary,
+    ...typography.bodySmall,
+    fontFamily: typography.label.fontFamily,
+    marginTop: 1,
+  },
+  progress: {
+    marginTop: spacing.ml,
+  },
+  times: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
     marginTop: spacing.xxs,
   },
-  progressRow: {
+  status: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.xs,
-    marginBottom: spacing.lg,
+    gap: spacing.xxs,
   },
-  slider: {
-    flex: 1,
-  },
-  timeText: {
+  time: {
     ...typography.caption,
-    color: colors.textTertiary,
-    minWidth: 36,
-    textAlign: 'center',
+    ...tabularNums,
   },
-  mainControls: {
+  controls: {
     flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-evenly',
-    marginBottom: spacing.lg,
-  },
-  playBtn: {
-    width: PLAY_BTN_SIZE,
-    height: PLAY_BTN_SIZE,
     alignItems: 'center',
     justifyContent: 'center',
+    gap: spacing.xl - spacing.xxs,
+    marginTop: spacing.md,
   },
-  queueBtn: {
-    alignSelf: 'center',
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs,
+  bottomRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+    marginTop: spacing.ml,
+    marginHorizontal: -spacing.xs,
   },
-  queueText: {
-    ...typography.bodyStrong,
-    color: colors.textSecondary,
-  },
-  queueTextActive: {
-    color: colors.accent,
+  queueButton: {
+    flexShrink: 1,
   },
 });
