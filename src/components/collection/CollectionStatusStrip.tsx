@@ -44,7 +44,9 @@ export function CollectionStatusStrip({ songIds }: Props) {
         <AppIcon name="offline" size={20} color={colors.textSecondary} />
         <Text style={styles.note}>
           <Text style={styles.strong}>Offline. </Text>
-          {`${stats.done} of ${total} songs ${stats.done === 1 ? 'is' : 'are'} downloaded, and Play sticks to those.`}
+          {stats.done === 0
+            ? "None of these songs are downloaded, so they play once you're back online."
+            : `${stats.done} of ${total} songs ${stats.done === 1 ? 'is' : 'are'} downloaded, and Play sticks to those.`}
         </Text>
       </View>
     );

@@ -29,12 +29,12 @@ export default function PlaylistScreen() {
     return (
       <>
         <Stack.Screen options={SCREEN_OPTIONS} />
-        {playlistQuery.isError && !playlistQuery.isFetching ? (
+        {(playlistQuery.isError && !playlistQuery.isFetching) || playlistQuery.isPaused ? (
           <ErrorState
             title="Couldn't open this playlist"
             message="It may have left JioSaavn, or the connection dropped while loading."
             onRetry={() => void playlistQuery.refetch()}
-            secondary={{ label: 'Go back', onPress: () => router.back() }}
+            secondary={{ label: 'Go back', onPress: () => router.back(), variant: 'text' }}
           />
         ) : (
           <CollectionSkeleton topInset={top} label="Loading playlist" />

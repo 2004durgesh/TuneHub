@@ -362,11 +362,13 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
   },
   mosaicEmpty: {
+    alignContent: 'center',
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.surfaceElevated,
   },
   newTile: {
+    alignContent: 'center',
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,

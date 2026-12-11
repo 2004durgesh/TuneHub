@@ -8,7 +8,9 @@ import type { IconName } from '@/components/app-icon';
 import { SheetModal } from '@/components/native/sheet/SheetModal';
 import { downloadSong, removeDownload, useDownload } from '@/hooks/useDownloads';
 import { useLikedSongs } from '@/hooks/useLikedSongs';
-import { playSongs } from '@/hooks/usePlayer';
+import { playSongs, useCurrentSongId } from '@/hooks/usePlayer';
+import { addToUpNext, playNext } from '@/services/player';
+import { showToast } from '@/components/Toast';
 import { colors, radii, spacing, typography } from '@/theme';
 
 type Props = {
@@ -51,11 +53,25 @@ export function SongActionSheet({ song, onClose, onAddToPlaylist }: Props) {
   const { toggleLike, isLiked } = useLikedSongs();
   const download = useDownload(song?.id);
 
+  const currentSongId = useCurrentSongId();
   const liked = song != null ? isLiked(song.id) : false;
+  const canQueue = song != null && currentSongId != null && currentSongId !== song.id;
 
   function handlePlayNow() {
     if (song == null) return;
     void playSongs([song], 0);
+    onClose();
+  }
+
+  function handlePlayNext() {
+    if (song == null) return;
+    void playNext(song).then(() => showToast(`${song.title} plays next`));
+    onClose();
+  }
+
+  function handleAddToQueue() {
+    if (song == null) return;
+    void addToUpNext(song).then(() => showToast(`Added ${song.title} to the queue`));
     onClose();
   }
 
@@ -122,6 +138,12 @@ export function SongActionSheet({ song, onClose, onAddToPlaylist }: Props) {
           <View style={styles.divider} />
 
           <ActionRow icon="play" label="Play Now" onPress={handlePlayNow} />
+          {canQueue && (
+            <>
+              <ActionRow icon="playNext" label="Play Next" onPress={handlePlayNext} />
+              <ActionRow icon="addToQueue" label="Add to Queue" onPress={handleAddToQueue} />
+            </>
+          )}
           <ActionRow icon="playlistAdd" label="Add to Playlist" onPress={handleAddToPlaylist} />
           {download?.status === 'completed' ? (
             <ActionRow icon="trash" label="Remove Download" onPress={handleRemoveDownload} />

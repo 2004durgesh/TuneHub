@@ -109,7 +109,9 @@ function SearchScreen() {
   // Read only without data, so a background refetch doesn't re-render the results.
   const searching =
     results === undefined && (search.isLoading || (search.isError && search.isFetching));
-  const failed = results === undefined && search.isError && !search.isFetching;
+  // Offline, TanStack pauses the query instead of failing it: no data + paused is a failure too.
+  const failed =
+    results === undefined && ((search.isError && !search.isFetching) || search.isPaused);
 
   const searchHistory = useMusicStore((s) => s.searchHistory);
   const addSearchHistory = useMusicStore((s) => s.addSearchHistory);

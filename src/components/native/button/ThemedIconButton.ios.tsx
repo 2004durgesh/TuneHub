@@ -1,4 +1,4 @@
-import { Button, Host } from '@expo/ui/swift-ui';
+import { Button, Host, Image } from '@expo/ui/swift-ui';
 import {
   accessibilityLabel,
   buttonBorderShape,
@@ -7,9 +7,11 @@ import {
   disabled as disabledModifier,
   font,
   foregroundStyle,
-  labelStyle,
+  frame,
   tint,
 } from '@expo/ui/swift-ui/modifiers';
+
+import { StyleSheet, View } from 'react-native';
 
 import { APP_ICONS } from '@/components/app-icon';
 import type { ThemedIconButtonProps } from './ThemedIconButton';
@@ -24,12 +26,7 @@ const STYLE = {
   paper: 'borderedProminent',
 } as const;
 
-function controlFor(size: number) {
-  if (size >= 72) return 'extraLarge' as const;
-  if (size >= 56) return 'large' as const;
-  if (size >= 48) return 'regular' as const;
-  return 'small' as const;
-}
+const CIRCLE_INSET = { regular: 14, large: 30 } as const;
 
 /** SwiftUI icon-only button with AppIcon's SF Symbol, circular. */
 export function ThemedIconButton({
@@ -45,24 +42,37 @@ export function ThemedIconButton({
 }: ThemedIconButtonProps) {
   const { container, content } = iconButtonTones(variant, color);
   const filled = variant === 'accent' || variant === 'paper';
+  const control = size >= 48 ? 'large' : 'regular';
+  const glyph = iconSize ?? Math.round(size * 0.4);
+  const inner = variant === 'plain' ? size : size - CIRCLE_INSET[control];
   return (
-    <Host matchContents style={style} colorScheme="dark">
-      <Button
-        label={label}
-        systemImage={APP_ICONS[icon].ios}
-        onPress={onPress}
-        modifiers={[
-          labelStyle('iconOnly'),
-          buttonStyle(STYLE[variant]),
-          buttonBorderShape('circle'),
-          tint(filled ? container : content),
-          ...(filled ? [foregroundStyle(content)] : []),
-          controlSize(controlFor(size)),
-          font({ size: iconSize ?? Math.round(size * 0.4), weight: 'semibold' }),
-          accessibilityLabel(label),
-          disabledModifier(disabled),
-        ]}
-      />
-    </Host>
+    <View style={[styles.slot, { width: size, height: size }, style]}>
+      <Host matchContents colorScheme="dark">
+        <Button
+          onPress={onPress}
+          modifiers={[
+            buttonStyle(STYLE[variant]),
+            buttonBorderShape('circle'),
+            tint(filled ? container : content),
+            ...(filled ? [foregroundStyle(content)] : []),
+            controlSize(control),
+            accessibilityLabel(label),
+            disabledModifier(disabled),
+          ]}
+        >
+          <Image
+            systemName={APP_ICONS[icon].ios}
+            modifiers={[
+              font({ size: glyph, weight: 'semibold' }),
+              frame({ width: inner, height: inner }),
+            ]}
+          />
+        </Button>
+      </Host>
+    </View>
   );
 }
+
+const styles = StyleSheet.create({
+  slot: { alignItems: 'center', justifyContent: 'center' },
+});

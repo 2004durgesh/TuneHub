@@ -157,8 +157,11 @@ src/components/native/slider/SeekSlider.tsx      # prop types + Android (@expo/u
 src/components/native/slider/SeekSlider.ios.tsx  # iOS (@expo/ui/swift-ui)
 ```
 
-Wrappers today: `button/` (`ThemedButton`: filled / tonal / outlined / text, regular 52 h or
-compact 44 h; `ThemedIconButton`: plain / tonal / outlined / glass / accent / paper, circular),
+Wrappers today: `button/` (`ThemedButton`: filled / tonal / outlined / text / pill (the player's
+translucent Lyrics / Up next toggles, `selected`), regular 52 h or compact 44 h, optional leading
+`icon`, `shrinkToEnd` to take a row's leftover width and truncate; `ThemedIconButton`: plain / tonal / outlined / glass /
+accent / paper, circular — on iOS the SF Symbol gets a fixed frame of `size` minus SwiftUI's
+circle inset, so every symbol's circle is exactly `size`),
 `chip/` (`FilterChips`), `progress/` (`ProgressRing`, `LinearProgress`, `BusyIndicator` — Compose
 `LoadingIndicator` / SwiftUI spinner), `slider/` (`SeekSlider`), `list/` (`ThemedList`),
 `lazy-list/` (`LazyList`), `sheet/` (`SheetModal`), `text-input/` (`ThemedTextInput`), `icon/`
@@ -221,11 +224,12 @@ buttons in the player and mini bar, plus rgba overlays (`glass`, `panelGlass`, `
 - `SongRow` is the universal song list item — don't make variants. Its options cover every
   list: `leading="index"` (albums number their tracks), `rightElement` (`SongDuration`,
   `DownloadStatus`), `isPlaying` (accent title + `EqBars`), `dimmed` (offline and not
-  downloaded), and a visible ⋮ button that calls `onLongPress` (the song menu). It stays an RN row
+  downloaded), `dense` + `secondaryColor` (the player's queue), and a visible ⋮ button that calls `onLongPress` (the song menu). It stays an RN row
   because it recycles inside `LazyList`.
 - Every empty, error and loading state comes from `src/components/states/`: `StatePanel`
   (`EmptyState` / `ErrorState` wrap it) with the wave glyph — `broken` for failures, `flat` for
-  nothing here, `wave` to invite — plus `InlineError` (one section failed), `OfflineBanner` +
+  nothing here, `wave` to invite, `download` for the Downloads screen's breathing mint badge —
+  plus `InlineError` (one section failed), `OfflineBanner` +
   `formatAge`, and `Skeleton` (Skia shimmer; `songRowShapes`, `cardRowShapes`) instead of
   spinners where the layout is known. Copy and trigger conditions live on the design canvas's
   State matrix board. No state may leave a blank screen.
@@ -233,7 +237,8 @@ buttons in the player and mini bar, plus rgba overlays (`glass`, `panelGlass`, `
   `src/services/query/client.ts` feeds from `expo-network` (UI never imports it). Offline pauses
   queries and reconnecting refetches.
 - `playerStore.playbackError` is set when nitro stops with reason `error` (passed through
-  `subscribePlayback`'s `onStateChange(state, reason)`); it drives "Couldn't play this song".
+  `subscribePlayback`'s `onStateChange(state, reason)`); it drives "Couldn't play this song"
+  (`FailedCard`, rendered by `NowPlaying` above the artwork canvas, which covers the whole player).
 - Loops check `useMotionAllowed()` (system reduce-motion or the app setting).
 - `SongActionSheet` is the universal song context menu — reuse everywhere (every song row
   long-presses into it). Wire its `onAddToPlaylist` to open `AddToPlaylistSheet` on any screen
@@ -269,7 +274,9 @@ buttons in the player and mini bar, plus rgba overlays (`glass`, `panelGlass`, `
 
 - Playback is playlist-based. "Play these songs now" goes through `src/services/player` `playNow(songs, startIndex)` which manages a dedicated `__nowplaying__` queue playlist. That reserved playlist is filtered out of user-facing lists in `getAllPlaylists()`.
 - User playlists are persisted natively via `PlayerQueue` (see `src/services/player/playerQueue.ts`).
-- Temp queue: play-next = LIFO, up-next = FIFO. Live queue via `useQueue()` (`src/services/player/queue.ts`).
+- Temp queue: play-next = LIFO, up-next = FIFO. Live queue via `useQueue()` (`src/services/player/queue.ts`);
+  its `fromYou` counts the temp songs, which sit right after the current one (the queue panel's
+  "Next from you"). The song menu's Play Next / Add to Queue fill it.
 - Shuffle is nitro-player's native `PlayerQueue.shufflePlaylist` (needs ≥ 1.7.0-alpha.5), via
   `shuffleUpcoming()`: the current track moves first and keeps playing, every other track is
   shuffled behind it. Shuffle is a mode — while it's on, `playNow` shuffles new lists the same way.
@@ -419,6 +426,12 @@ getStoredBundlePath(applicationContext)`, `AppDelegate.swift` returns
   fixed height (`SONG_ROW_HEIGHT`); spread `SONG_LIST_WINDOW` on them, and add
   `getItemLayout={songRowLayout}` when the list has no `ListHeaderComponent`.
 - `expo-image` defaults to a disk-only cache; `Artwork`/`ArtworkCard` use `cachePolicy="memory-disk"`.
+- A Skia canvas whose values never change after mount can stay blank on Android (static
+  `StateGlyph`s did). Start shared values a hair off their resting value so the mount effect
+  changes them (`StateGlyph` pulse, `Skeleton` sweep, `AtmosphereGlow` drift under reduced motion).
+  After a JS reload (double R, Metro reload) Skia canvases can stay blank — newly mounted ones on
+  Android, the player's artwork and backdrop on iOS. Dev only: cold-restart the app before judging
+  any Skia visual.
 - Skia is `react-native-skia` (v3, Graphite backend) — the renamed successor of
   `@shopify/react-native-skia`; never install the old package. Skia `color` props need hex
   strings (`hexColors`), not RN `ColorValue`. Drive Skia props with Reanimated shared/derived

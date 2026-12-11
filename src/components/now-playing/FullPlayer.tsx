@@ -10,13 +10,21 @@ import { ThemedIconButton } from '@/components/native/button/ThemedIconButton';
 import { BusyIndicator } from '@/components/native/progress/BusyIndicator';
 import { SeekSlider } from '@/components/native/slider/SeekSlider';
 import { SongActionSheet } from '@/components/SongActionSheet';
-import { StateGlyph } from '@/components/states/StateGlyph';
 import { useLikedSongs } from '@/hooks/useLikedSongs';
 import { usePlaybackProgress, usePlayer } from '@/hooks/usePlayer';
 import { PerfProfiler } from '@/perf/perfHarness';
 import { setRepeat as setRepeatService, shuffleUpcoming, useQueue } from '@/services/player';
 import { usePlayerStore, useSettingsStore } from '@/store';
-import { colors, motion, playerTones, radii, spacing, tabularNums, typography } from '@/theme';
+import {
+  colors,
+  motion,
+  playerTones,
+  radii,
+  spacing,
+  tabularNums,
+  timings,
+  typography,
+} from '@/theme';
 import type { RepeatMode, Song } from '@/types';
 import { LyricsPanel } from './LyricsPanel';
 import { QueuePanel } from './QueuePanel';
@@ -131,7 +139,6 @@ export function FullPlayer({
   const { currentSong, isPlaying, togglePlayPause, next, previous, seek } = usePlayer();
   const { isLiked, toggleLike } = useLikedSongs();
   const artworkColors = usePlayerStore((s) => s.artworkColors);
-  const playbackError = usePlayerStore((s) => s.playbackError);
   const dynamicAtmosphere = useSettingsStore((s) => s.dynamicAtmosphere);
   const tones = playerTones(artworkColors, dynamicAtmosphere);
   const upNext = useUpNextTitle(currentSong?.id);
@@ -186,9 +193,7 @@ export function FullPlayer({
       <View style={styles.header}>
         <ThemedIconButton icon="chevronDown" label="Close player" onPress={onCollapse} />
         <View style={styles.headerText}>
-          <Text style={[styles.overline, { color: tones.secondaryText }]}>
-            {panel ? PANEL_TITLE[panel] : 'NOW PLAYING'}
-          </Text>
+          <Text style={[styles.overline, { color: tones.secondaryText }]}>NOW PLAYING</Text>
           {currentSong?.albumName ? (
             <Text style={styles.headerAlbum} numberOfLines={1}>
               {currentSong.albumName}
@@ -223,29 +228,6 @@ export function FullPlayer({
             </Animated.View>
           </Animated.View>
         )}
-        {!content && playbackError && (
-          <View style={styles.failedWrap}>
-            <View style={styles.failedCard}>
-              <StateGlyph variant="broken" tone="error" width={120} />
-              <Text style={styles.failedTitle} accessibilityRole="header">
-                {"Couldn't play this song"}
-              </Text>
-              <Text style={styles.failedBody}>
-                The stream failed three times. You may be offline.
-              </Text>
-              <View style={styles.failedActions}>
-                <ThemedButton label="Try again" onPress={togglePlayPause} size="compact" fill />
-                <ThemedButton
-                  label="Skip"
-                  onPress={() => void next()}
-                  variant="tonal"
-                  size="compact"
-                  fill
-                />
-              </View>
-            </View>
-          </View>
-        )}
       </View>
 
       <View style={styles.infoRow}>
@@ -269,13 +251,19 @@ export function FullPlayer({
             {currentSong?.artistName ?? '—'}
           </Text>
         </View>
-        <ThemedIconButton
-          icon="shuffle"
-          label={shuffle ? 'Shuffle on' : 'Shuffle off'}
-          onPress={handleShuffle}
-          color={shuffle ? colors.accent : tones.secondaryText}
-          size={44}
-        />
+        <View>
+          <ThemedIconButton
+            icon="shuffle"
+            label={shuffle ? 'Shuffle on' : 'Shuffle off'}
+            onPress={handleShuffle}
+            color={shuffle ? colors.accent : tones.secondaryText}
+            size={44}
+          />
+          <Animated.View
+            pointerEvents="none"
+            style={[styles.onDot, { opacity: shuffle ? 1 : 0 }]}
+          />
+        </View>
         <ThemedIconButton
           icon={repeat === 'track' ? 'repeatOne' : 'repeat'}
           label={repeat === 'off' ? 'Repeat off' : repeat === 'track' ? 'Repeat one' : 'Repeat all'}
@@ -306,18 +294,20 @@ export function FullPlayer({
       <View style={styles.bottomRow}>
         <ThemedButton
           label="Lyrics"
+          icon="lyrics"
           onPress={() => togglePanel('lyrics')}
-          variant={panel === 'lyrics' ? 'tonal' : 'text'}
+          variant="pill"
+          selected={panel === 'lyrics'}
           size="compact"
-          color={panel === 'lyrics' ? colors.accent : colors.text}
         />
         <ThemedButton
           label={upNext ? `Up next · ${upNext}` : 'Your queue'}
+          icon="queue"
           onPress={() => togglePanel('queue')}
-          variant={panel === 'queue' ? 'tonal' : 'text'}
+          variant="pill"
+          selected={panel === 'queue'}
           size="compact"
-          color={panel === 'queue' ? colors.accent : colors.text}
-          style={styles.queueButton}
+          shrinkToEnd
         />
       </View>
 
@@ -377,39 +367,6 @@ const styles = StyleSheet.create({
   panelBody: {
     flex: 1,
   },
-  failedWrap: {
-    ...StyleSheet.absoluteFill,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: spacing.ml,
-  },
-  failedCard: {
-    alignSelf: 'stretch',
-    alignItems: 'center',
-    padding: spacing.ml,
-    borderRadius: radii.xl,
-    backgroundColor: colors.surface,
-  },
-  failedTitle: {
-    ...typography.sectionHeader,
-    color: colors.text,
-    textAlign: 'center',
-    marginTop: spacing.sm,
-  },
-  failedBody: {
-    ...typography.bodySmall,
-    fontSize: 14,
-    lineHeight: 20,
-    color: colors.textSecondary,
-    textAlign: 'center',
-    marginTop: spacing.xxs,
-  },
-  failedActions: {
-    flexDirection: 'row',
-    gap: spacing.xs,
-    marginTop: spacing.md,
-    alignSelf: 'stretch',
-  },
   infoRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -454,15 +411,22 @@ const styles = StyleSheet.create({
     gap: spacing.xl - spacing.xxs,
     marginTop: spacing.md,
   },
+  onDot: {
+    position: 'absolute',
+    bottom: 4,
+    left: 20,
+    width: 4,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: colors.accent,
+    transitionProperty: 'opacity',
+    transitionDuration: timings.fast.duration,
+  },
   bottomRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: spacing.sm,
     marginTop: spacing.ml,
-    marginHorizontal: -spacing.xs,
-  },
-  queueButton: {
-    flexShrink: 1,
   },
 });

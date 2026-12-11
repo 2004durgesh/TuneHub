@@ -28,12 +28,12 @@ export default function AlbumScreen() {
     return (
       <>
         <Stack.Screen options={SCREEN_OPTIONS} />
-        {albumQuery.isError && !albumQuery.isFetching ? (
+        {(albumQuery.isError && !albumQuery.isFetching) || albumQuery.isPaused ? (
           <ErrorState
             title="Couldn't open this album"
             message="It may have left JioSaavn, or the connection dropped while loading."
             onRetry={() => void albumQuery.refetch()}
-            secondary={{ label: 'Go back', onPress: () => router.back() }}
+            secondary={{ label: 'Go back', onPress: () => router.back(), variant: 'text' }}
           />
         ) : (
           <CollectionSkeleton topInset={top} label="Loading album" leading="index" />

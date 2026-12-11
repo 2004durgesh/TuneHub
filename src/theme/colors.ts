@@ -42,6 +42,8 @@ export const colors = {
   glass: 'rgba(13,13,16,0.45)',
   panelGlass: 'rgba(13,13,16,0.38)',
   hairline: 'rgba(255,255,255,0.06)',
+  pill: 'rgba(255,255,255,0.06)',
+  pillSelected: 'rgba(255,255,255,0.16)',
   iconFill: 'rgba(255,255,255,0.07)',
   track: 'rgba(255,255,255,0.24)',
   trackBuffered: 'rgba(255,255,255,0.42)',

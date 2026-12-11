@@ -59,6 +59,7 @@ export function ThemedIconButton({
   const { container, content } = iconButtonTones(variant, color);
   const glyph = iconSize ?? Math.round(size * 0.46);
   const source = useMaterialIconSource(icon, glyph, content);
+  const filled = container !== colors.transparent;
   return (
     <Host matchContents style={style} colorScheme="dark">
       <Component
@@ -67,13 +68,18 @@ export function ThemedIconButton({
         colors={{
           containerColor: container,
           contentColor: content,
-          disabledContainerColor: container,
+          disabledContainerColor: filled ? colors.surfaceHigh : colors.transparent,
           disabledContentColor: colors.textTertiary,
         }}
         modifiers={[sizeModifier(size, size)]}
       >
         {source ? (
-          <Icon source={source} size={glyph} tint={content} contentDescription={label} />
+          <Icon
+            source={source}
+            size={glyph}
+            tint={disabled ? colors.textTertiary : content}
+            contentDescription={label}
+          />
         ) : null}
       </Component>
     </Host>

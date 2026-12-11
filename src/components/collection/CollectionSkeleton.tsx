@@ -21,17 +21,15 @@ export function CollectionSkeleton({ topInset, label, leading = 'art' }: Props) 
     { x: 0, y: art + 24, w: 190, h: 28, r: 8 },
     { x: 0, y: art + 64, w: 240, h: 14, r: 4 },
     { x: 0, y: art + 86, w: 200, h: 12, r: 4 },
-    { x: 0, y: art + 116, w: 44, h: 44, r: 22 },
-    { x: 52, y: art + 116, w: 44, h: 44, r: 22 },
-    { x: width - 116, y: art + 114, w: 48, h: 48, r: 24 },
-    { x: width - 60, y: art + 108, w: 60, h: 60, r: 30 },
+    { x: 0, y: art + 127, w: 44, h: 44, r: 22 },
+    { x: 52, y: art + 127, w: 44, h: 44, r: 22 },
+    { x: width - 116, y: art + 125, w: 48, h: 48, r: 24 },
+    { x: width - 60, y: art + 119, w: 60, h: 60, r: 30 },
     ...songRowShapes(5, width, rowsTop, leading),
   ];
 
   return (
-    <View
-      style={{ paddingTop: topInset + spacing.xxl + spacing.sm, paddingHorizontal: screenPadding }}
-    >
+    <View style={{ paddingTop: topInset + spacing.md, paddingHorizontal: screenPadding }}>
       <Skeleton shapes={shapes} width={width} height={rowsTop + 5 * 64} label={label} />
     </View>
   );

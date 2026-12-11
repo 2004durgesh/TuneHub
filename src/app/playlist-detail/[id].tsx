@@ -50,7 +50,7 @@ export default function PlaylistDetailScreen() {
         <ErrorState
           title="This playlist is gone"
           message="It was deleted on this device."
-          secondary={{ label: 'Go back', onPress: () => router.back() }}
+          secondary={{ label: 'Go back', onPress: () => router.back(), variant: 'text' }}
         />
       </>
     );

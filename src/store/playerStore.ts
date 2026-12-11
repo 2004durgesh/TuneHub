@@ -46,10 +46,17 @@ export const usePlayerStore = create<PlayerStore>((set, get) => ({
   ...initialState,
 
   setCurrentSong: (currentSong) =>
-    set((s) => ({
-      currentSong,
-      playbackError: currentSong?.id === s.currentSong?.id ? s.playbackError : false,
-    })),
+    set((s) =>
+      currentSong?.id === s.currentSong?.id
+        ? { currentSong }
+        : {
+            currentSong,
+            playbackError: false,
+            // A track that fails before it loads never reports progress.
+            position: 0,
+            duration: currentSong?.duration ?? 0,
+          },
+    ),
   setPlaybackState: (playbackState, reason) =>
     set((s) => ({
       playbackState,

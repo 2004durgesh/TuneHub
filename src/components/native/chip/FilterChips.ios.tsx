@@ -1,5 +1,11 @@
 import { Button, HStack, Host } from '@expo/ui/swift-ui';
-import { buttonBorderShape, buttonStyle, foregroundStyle, tint } from '@expo/ui/swift-ui/modifiers';
+import {
+  buttonBorderShape,
+  buttonStyle,
+  font,
+  foregroundStyle,
+  tint,
+} from '@expo/ui/swift-ui/modifiers';
 import { ScrollView } from 'react-native';
 
 import { colors, screenPadding, spacing } from '@/theme';
@@ -31,6 +37,7 @@ export function FilterChips<T extends string>({
                 modifiers={[
                   buttonStyle(selected ? 'borderedProminent' : 'bordered'),
                   buttonBorderShape('capsule'),
+                  font({ size: 14, weight: 'semibold' }),
                   tint(selected ? colors.accentContainer : colors.text),
                   ...(selected ? [foregroundStyle(colors.onAccentContainer)] : []),
                 ]}

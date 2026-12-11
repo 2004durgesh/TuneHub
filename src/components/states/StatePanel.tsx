@@ -4,13 +4,14 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { ThemedButton } from '@/components/native/button/ThemedButton';
 import { colors, radii, spacing, typography } from '@/theme';
+import { DownloadBadge } from './DownloadBadge';
 import { type GlyphTone, type GlyphVariant, StateGlyph } from './StateGlyph';
 
-export type StateAction = { label: string; onPress: () => void };
+export type StateAction = { label: string; onPress: () => void; variant?: 'tonal' | 'text' };
 
 type Props = {
-  /** broken = a failure · flat = nothing here · wave = start something. */
-  glyph: GlyphVariant;
+  /** broken = a failure · flat = nothing here · wave = start something · download = Downloads. */
+  glyph: GlyphVariant | 'download';
   tone?: GlyphTone;
   title: string;
   body?: string;
@@ -19,6 +20,8 @@ type Props = {
   footnote?: string;
   /** screen: centred, fills the space · inline: a card inside a scrolling screen. */
   layout?: 'screen' | 'inline';
+  /** screen layout, smaller: inside a panel (the player's lyrics). */
+  compact?: boolean;
   children?: ReactNode;
   style?: StyleProp<ViewStyle>;
 };
@@ -33,13 +36,18 @@ export function StatePanel({
   secondary,
   footnote,
   layout = 'screen',
+  compact = false,
   children,
   style,
 }: Props) {
   if (layout === 'inline') {
     return (
       <View style={[styles.card, style]}>
-        <StateGlyph variant={glyph} tone={tone} width={96} />
+        {glyph === 'download' ? (
+          <DownloadBadge />
+        ) : (
+          <StateGlyph variant={glyph} tone={tone} width={96} />
+        )}
         <Text style={styles.cardTitle} accessibilityRole="header">
           {title}
         </Text>
@@ -59,19 +67,36 @@ export function StatePanel({
 
   return (
     <View style={[styles.screen, style]}>
-      <StateGlyph variant={glyph} tone={tone} breathe={glyph !== 'broken'} />
-      <Text style={styles.title} accessibilityRole="header">
+      {glyph === 'download' ? (
+        <DownloadBadge />
+      ) : (
+        <StateGlyph
+          variant={glyph}
+          tone={tone}
+          width={compact ? 120 : undefined}
+          breathe={glyph !== 'broken'}
+        />
+      )}
+      <Text style={[styles.title, compact && styles.compactTitle]} accessibilityRole="header">
         {title}
       </Text>
-      {body != null && <Text style={styles.body}>{body}</Text>}
+      {body != null && <Text style={[styles.body, compact && styles.compactBody]}>{body}</Text>}
       {(primary != null || secondary != null) && (
-        <View style={styles.actions}>
-          {primary != null && <ThemedButton label={primary.label} onPress={primary.onPress} fill />}
+        <View style={[styles.actions, compact && styles.compactActions]}>
+          {primary != null && (
+            <ThemedButton
+              label={primary.label}
+              onPress={primary.onPress}
+              size={compact ? 'compact' : 'regular'}
+              fill={!compact}
+            />
+          )}
           {secondary != null && (
             <ThemedButton
               label={secondary.label}
               onPress={secondary.onPress}
-              variant="tonal"
+              variant={secondary.variant ?? 'tonal'}
+              color={secondary.variant === 'text' ? colors.text : undefined}
               fill
             />
           )}
@@ -104,6 +129,9 @@ const styles = StyleSheet.create({
     maxWidth: 300,
     marginTop: spacing.xs + 2,
   },
+  compactTitle: { fontSize: 22, lineHeight: 26, marginTop: spacing.md + 2 },
+  compactBody: { fontSize: 15, lineHeight: 21, marginTop: spacing.xxs + 2 },
+  compactActions: { marginTop: spacing.md + 2 },
   actions: {
     alignSelf: 'stretch',
     alignItems: 'center',

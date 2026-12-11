@@ -27,8 +27,9 @@ export function AtmosphereGlow({ palette, height = 520 }: Props) {
   const { width } = useWindowDimensions();
   const atmosphere = useSettingsStore((s) => s.dynamicAtmosphere);
   const allowed = useMotionAllowed();
-  const driftA = useSharedValue(0);
-  const driftB = useSharedValue(0);
+  // Off their resting values so the mount effect always changes them (see StateGlyph).
+  const driftA = useSharedValue(0.001);
+  const driftB = useSharedValue(0.001);
 
   useEffect(() => {
     if (!allowed) {

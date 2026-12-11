@@ -59,7 +59,7 @@ export function playerTones(artwork: ArtworkColors | null, atmosphere: boolean):
   if (!artwork || !atmosphere) return NEUTRAL_TONES;
   return {
     base: keepDark(mix(artwork.detail, palette.background, 0.6)),
-    mini: keepDark(mix(artwork.background, palette.background, 0.55)),
+    mini: keepDark(mix(artwork.primary, palette.background, 0.72)),
     line: artwork.primary,
     secondaryText: mix(artwork.primary, palette.text, 0.75),
     blobs: [

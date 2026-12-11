@@ -47,7 +47,7 @@ function ArtistSkeleton({ top }: { top: number }) {
     ...songRowShapes(3, width, AVATAR + 204),
   ];
   return (
-    <View style={{ paddingTop: top + spacing.xxl + spacing.lg, paddingHorizontal: screenPadding }}>
+    <View style={{ paddingTop: top + spacing.lg + spacing.xxs, paddingHorizontal: screenPadding }}>
       <Skeleton
         shapes={shapes}
         width={width}
@@ -77,12 +77,12 @@ export default function ArtistScreen() {
     return (
       <>
         <Stack.Screen options={SCREEN_OPTIONS} />
-        {artistQuery.isError && !artistQuery.isFetching ? (
+        {(artistQuery.isError && !artistQuery.isFetching) || artistQuery.isPaused ? (
           <ErrorState
             title="Couldn't open this artist"
             message="They may have left JioSaavn, or the connection dropped while loading."
             onRetry={() => void artistQuery.refetch()}
-            secondary={{ label: 'Go back', onPress: () => router.back() }}
+            secondary={{ label: 'Go back', onPress: () => router.back(), variant: 'text' }}
           />
         ) : (
           <ArtistSkeleton top={top} />
@@ -145,7 +145,7 @@ export default function ArtistScreen() {
         showsVerticalScrollIndicator={false}
       >
         <AtmosphereGlow palette={palette} height={560} />
-        <View style={[styles.hero, { paddingTop: top + spacing.xxl + spacing.lg }]}>
+        <View style={[styles.hero, { paddingTop: top + spacing.lg + spacing.xxs }]}>
           <View style={[styles.avatar, { boxShadow: '0 20px 50px rgba(0,0,0,0.4)' }]}>
             <Artwork uri={artist.artworkUrl} size={AVATAR} borderRadius={AVATAR / 2} />
           </View>
@@ -159,8 +159,13 @@ export default function ArtistScreen() {
           )}
           {artist.topSongs.length > 0 && (
             <View style={styles.actions}>
-              <ThemedButton label="Play" onPress={() => handlePlay()} />
-              <ThemedButton label="Shuffle" onPress={handleShuffle} variant="tonal" />
+              <ThemedButton label="Play" icon="play" onPress={() => handlePlay()} />
+              <ThemedButton
+                label="Shuffle"
+                icon="shuffle"
+                onPress={handleShuffle}
+                variant="tonal"
+              />
             </View>
           )}
         </View>
@@ -191,6 +196,7 @@ export default function ArtistScreen() {
               <CollectionSongRow
                 key={song.id}
                 song={song}
+                subtitle={song.albumName ?? undefined}
                 isPlaying={currentSongId === song.id}
                 onPlay={handlePlay}
                 onMenu={setMenuSong}
@@ -206,7 +212,7 @@ export default function ArtistScreen() {
           <View style={styles.footnote}>
             <StateGlyph variant="flat" width={44} />
             <Text style={styles.footnoteText}>
-              {`That's all JioSaavn lists for ${artist.name} so far. No albums or bio yet.`}
+              {`That's all JioSaavn lists for ${artist.name} so far. No ${artist.topSongs.length > 0 ? 'albums' : 'songs, albums'} or bio yet.`}
             </Text>
           </View>
         )}

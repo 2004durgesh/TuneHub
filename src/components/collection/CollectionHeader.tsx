@@ -58,7 +58,7 @@ export function CollectionHeader({
   const shadow = withAlpha(palette?.background ?? '#000000', palette ? 0.55 : 0.45);
 
   return (
-    <View style={[styles.header, { paddingTop: topInset + spacing.xxl + spacing.sm }]}>
+    <View style={[styles.header, { paddingTop: topInset + spacing.md }]}>
       <AtmosphereGlow palette={palette} />
       <View
         style={[styles.art, { boxShadow: `0 24px 64px ${shadow}` }]}

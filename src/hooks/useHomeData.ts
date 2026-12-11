@@ -32,7 +32,8 @@ function toSection<T>(query: UseQueryResult<T[]>): HomeSection<T> {
   const data = query.data;
   return {
     items: data ?? EMPTY,
-    failed: data === undefined && query.isError && !query.isFetching,
+    // Paused = offline with nothing cached: TanStack pauses instead of failing.
+    failed: data === undefined && ((query.isError && !query.isFetching) || query.isPaused),
     retry: () => void query.refetch(),
   };
 }

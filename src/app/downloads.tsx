@@ -285,7 +285,7 @@ export default function DownloadsScreen() {
         <>
           {header}
           <StatePanel
-            glyph="wave"
+            glyph="download"
             title="Nothing saved for offline"
             body="Download a song from its menu, or a whole album or playlist from its page. It plays with no connection and stays until you remove it."
             primary={{ label: 'Find something to save', onPress: () => router.navigate('/') }}

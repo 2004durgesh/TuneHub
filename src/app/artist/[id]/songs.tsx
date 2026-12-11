@@ -41,6 +41,7 @@ export default function ArtistSongsScreen() {
     data: songs,
     isError,
     isFetching,
+    isPaused,
     isFetchingNextPage,
     isFetchNextPageError,
     hasNextPage,
@@ -65,12 +66,12 @@ export default function ArtistSongsScreen() {
             title="No songs yet"
             subtitle="JioSaavn doesn't list any songs for this artist yet."
           />
-        ) : isError && !isFetching ? (
+        ) : (isError && !isFetching) || isPaused ? (
           <ErrorState
             title="Couldn't load these songs"
             message="The connection dropped while loading."
             onRetry={() => void refetch()}
-            secondary={{ label: 'Go back', onPress: () => router.back() }}
+            secondary={{ label: 'Go back', onPress: () => router.back(), variant: 'text' }}
           />
         ) : (
           <SongsSkeleton />

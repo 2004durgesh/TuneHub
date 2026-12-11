@@ -9,7 +9,7 @@ import { ThemedIconButton } from '@/components/native/button/ThemedIconButton';
 import { Skeleton, songRowShapes } from '@/components/states/Skeleton';
 import { SectionHeader } from '@/components/ui/SectionHeader';
 import { homeQueries } from '@/hooks/queries';
-import { colors, radii, screenPadding, spacing, typography } from '@/theme';
+import { colors, fonts, radii, screenPadding, spacing, typography } from '@/theme';
 import type { ArtistSummary, DiscoveryItem, Song } from '@/types';
 
 const EMPTY_CHARTS: DiscoveryItem[] = [];
@@ -243,11 +243,17 @@ const styles = StyleSheet.create({
     padding: spacing.sm,
     borderRadius: radii.card,
     overflow: 'hidden',
-    justifyContent: 'flex-end',
+    justifyContent: 'flex-start',
     backgroundColor: colors.surfaceElevated,
   },
   tileScrim: { ...StyleSheet.absoluteFill, backgroundColor: colors.overlay },
-  chartTitle: { ...typography.bodyStrong, color: colors.text },
+  chartTitle: {
+    fontFamily: fonts.displayExtraBold,
+    fontSize: 18,
+    lineHeight: 20,
+    letterSpacing: -0.4,
+    color: colors.text,
+  },
   topCard: {
     flexDirection: 'row',
     alignItems: 'center',

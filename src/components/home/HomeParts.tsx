@@ -40,7 +40,7 @@ export function HomeHeader() {
       <ThemedIconButton
         icon="settings"
         label="Settings"
-        variant="glass"
+        variant="tonal"
         size={48}
         onPress={() => router.push('/settings')}
       />

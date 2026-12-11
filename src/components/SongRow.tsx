@@ -10,6 +10,8 @@ import type { Song } from '@/types';
 import { Artwork } from './Artwork';
 
 const ARTWORK_SIZE = 48;
+const DENSE_ARTWORK_SIZE = 42;
+const DENSE_ROW_HEIGHT = 54;
 const ROW_PADDING = spacing.xs;
 // Fixed so lists can lay rows out without measuring them (`songRowLayout`). Text scaling is capped
 // so two lines of the largest allowed size still fit.
@@ -51,6 +53,10 @@ type Props = {
   isPlaying?: boolean;
   /** Offline and not downloaded: can't play right now. */
   dimmed?: boolean;
+  /** Tighter rows for panels (the player's queue): 54 tall, 42 art, smaller type. */
+  dense?: boolean;
+  /** Subtitle colour, e.g. the player's artwork-tinted secondary text. */
+  secondaryColor?: string;
   /** Older name for `leading="none"`. */
   showAlbumArt?: boolean;
 };
@@ -75,6 +81,8 @@ export function SongRow({
   rightElement,
   isPlaying = false,
   dimmed = false,
+  dense = false,
+  secondaryColor,
   showAlbumArt = true,
 }: Props) {
   const lead = leading ?? (showAlbumArt ? 'art' : 'none');
@@ -91,13 +99,23 @@ export function SongRow({
           : undefined
       }
       android_ripple={{ color: colors.surfaceHigh }}
-      style={({ pressed }) => [styles.root, dimmed && styles.dimmed, pressed && styles.pressed]}
+      style={({ pressed }) => [
+        styles.root,
+        !onLongPress && styles.noMenu,
+        dense && styles.dense,
+        dimmed && styles.dimmed,
+        pressed && styles.pressed,
+      ]}
       accessibilityRole="button"
       accessibilityLabel={`${song.title}, ${subtitle ?? song.artistName}`}
       accessibilityState={{ selected: isPlaying, disabled: dimmed }}
     >
       {lead === 'art' && (
-        <Artwork uri={song.artworkSmall} size={ARTWORK_SIZE} borderRadius={radii.sm} />
+        <Artwork
+          uri={song.artworkSmall}
+          size={dense ? DENSE_ARTWORK_SIZE : ARTWORK_SIZE}
+          borderRadius={dense ? 9 : radii.sm}
+        />
       )}
       {lead === 'index' && (
         <View style={styles.index}>
@@ -112,13 +130,21 @@ export function SongRow({
       )}
       <View style={styles.info}>
         <Text
-          style={[styles.title, isPlaying && styles.titlePlaying]}
+          style={[styles.title, dense && styles.denseTitle, isPlaying && styles.titlePlaying]}
           numberOfLines={1}
           maxFontSizeMultiplier={MAX_FONT_SCALE}
         >
           {song.title}
         </Text>
-        <Text style={styles.artist} numberOfLines={1} maxFontSizeMultiplier={MAX_FONT_SCALE}>
+        <Text
+          style={[
+            styles.artist,
+            dense && styles.denseArtist,
+            secondaryColor != null && { color: secondaryColor },
+          ]}
+          numberOfLines={1}
+          maxFontSizeMultiplier={MAX_FONT_SCALE}
+        >
           {subtitle ?? song.artistName}
         </Text>
       </View>
@@ -153,6 +179,8 @@ const styles = StyleSheet.create({
     paddingRight: spacing.xxs,
     gap: spacing.sm,
   },
+  noMenu: { paddingRight: spacing.md },
+  dense: { height: DENSE_ROW_HEIGHT },
   pressed: { opacity: 0.7 },
   dimmed: { opacity: 0.38 },
   index: { width: 24, alignItems: 'center' },
@@ -160,6 +188,8 @@ const styles = StyleSheet.create({
   info: { flex: 1, gap: 3 },
   title: { ...typography.bodyStrong, color: colors.text },
   titlePlaying: { color: colors.accent },
+  denseTitle: { fontSize: 15, lineHeight: 20 },
+  denseArtist: { lineHeight: 17 },
   artist: { ...typography.metadata, color: colors.textSecondary },
   right: { alignItems: 'center', justifyContent: 'center' },
   more: { width: 36, height: 44, alignItems: 'center', justifyContent: 'center' },

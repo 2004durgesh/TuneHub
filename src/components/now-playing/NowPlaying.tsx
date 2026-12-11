@@ -24,6 +24,7 @@ import { PerfProfiler, PerfRun } from '@/perf/perfHarness';
 import { usePlayerStore, useSettingsStore } from '@/store';
 import { colors, playerTones, radii, spacing, springs, timings } from '@/theme';
 import type { ArtworkColors } from '@/types';
+import { FailedCard } from './FailedCard';
 import { FullPlayer, fullArtworkSize, fullArtworkTop, type Panel } from './FullPlayer';
 import { MINI_ART_LEFT, MINI_ART_SIZE, MINI_ART_TOP, MiniBar } from './MiniBar';
 
@@ -85,6 +86,7 @@ function NowPlayingSurface() {
   const offset = useSharedValue(placement.bottom);
   // 0 = artwork, 1 = lyrics/queue in the artwork's slot.
   const reveal = useSharedValue(0);
+  const failed = useSharedValue(0);
   const dragMode = useSharedValue(DRAG_PLAYER);
 
   const artSize = fullArtworkSize(W);
@@ -96,6 +98,9 @@ function NowPlayingSurface() {
   // Shared values use .get()/.set() (not .value) so React Compiler allows writes in callbacks.
 
   useEffect(() => publishPalette(palette), [palette]);
+  useEffect(() => {
+    failed.set(withTiming(playbackError ? 1 : 0, timings.base));
+  }, [playbackError, failed]);
 
   // Spring between the tab-bar and screen-edge positions on route changes.
   useEffect(() => {
@@ -270,16 +275,15 @@ function NowPlayingSurface() {
   const miniStyle = useAnimatedStyle(() => ({
     opacity: interpolate(progress.value, [0, 0.25], [1, 0], Extrapolation.CLAMP),
   }));
-  const backdropDim = playbackError ? FAILED_OPACITY.backdrop : 1;
-  const backdropStyle = useAnimatedStyle(() => ({
-    opacity: interpolate(progress.value, [0, 0.5], [0, backdropDim], Extrapolation.CLAMP),
-  }));
+  const backdropStyle = useAnimatedStyle(() => {
+    const dim = interpolate(failed.get(), [0, 1], [1, FAILED_OPACITY.backdrop]);
+    return { opacity: interpolate(progress.value, [0, 0.5], [0, dim], Extrapolation.CLAMP) };
+  });
   const chromeStyle = useAnimatedStyle(() => ({
     opacity: interpolate(progress.value, [0.6, 1], [0, 1], Extrapolation.CLAMP),
     transform: [{ translateY: interpolate(progress.value, [0, 1], [32, 0]) }],
   }));
 
-  const artDim = playbackError ? FAILED_OPACITY.art : 1;
   // The artwork is one full-size canvas, moved and scaled from the mini slot to the hero slot.
   // Revealing lyrics/queue lifts, shrinks and fades it out of its slot.
   const artStyle = useAnimatedStyle(() => {
@@ -294,7 +298,9 @@ function NowPlayingSurface() {
     // RN scales around the center, so shift by half the shrinkage to pin the top-left corner.
     const shift = (artSize - size) / 2;
     return {
-      opacity: (1 - r) * interpolate(p, [0, 1], [1, artDim]),
+      opacity:
+        (1 - r) *
+        interpolate(p, [0, 1], [1, interpolate(failed.get(), [0, 1], [1, FAILED_OPACITY.art])]),
       transform: [{ translateX: x - shift }, { translateY: y - shift }, { scale: size / artSize }],
     };
   });
@@ -360,6 +366,19 @@ function NowPlayingSurface() {
         </PerfProfiler>
       </Animated.View>
 
+      {open && playbackError && !panel && !peek && (
+        <Animated.View
+          style={[
+            styles.failed,
+            { top: artTop, left: (W - artSize) / 2, width: artSize, height: artSize },
+            chromeStyle,
+          ]}
+          pointerEvents={expanded ? 'box-none' : 'none'}
+        >
+          <FailedCard />
+        </Animated.View>
+      )}
+
       <PerfRun
         expand={() => animateTo(1)}
         collapse={() => animateTo(0)}
@@ -376,6 +395,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     borderColor: colors.hairline,
   },
+  failed: { position: 'absolute' },
   fullLayer: {
     position: 'absolute',
     top: 0,

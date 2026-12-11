@@ -30,7 +30,8 @@ type Props = {
 /** Placeholder blocks in one canvas, swept by a single highlight band (static under reduced motion). */
 export function Skeleton({ shapes, width, height, label, style }: Props) {
   const allowed = useMotionAllowed();
-  const sweep = useSharedValue(-BAND);
+  // Off its resting value so the mount effect always changes it (see StateGlyph).
+  const sweep = useSharedValue(-BAND - 1);
 
   useEffect(() => {
     if (!allowed) {

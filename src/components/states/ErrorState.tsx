@@ -1,11 +1,11 @@
-import { StatePanel } from './StatePanel';
+import { type StateAction, StatePanel } from './StatePanel';
 
 type Props = {
   title: string;
   message?: string;
   onRetry?: () => void;
   /** e.g. Go back, or Play your downloads. */
-  secondary?: { label: string; onPress: () => void };
+  secondary?: StateAction;
   footnote?: string;
 };
 

@@ -23,7 +23,7 @@ function load(name: IconName, size: number, color: string) {
  * name). Rendered once per name/size/color and shared.
  */
 export function useMaterialIconSource(
-  name: IconName,
+  name: IconName | undefined,
   size: number,
   color: string,
 ): ImageSourcePropType | null {
@@ -31,6 +31,7 @@ export function useMaterialIconSource(
   const key = `${name}:${size}:${color}`;
 
   useEffect(() => {
+    if (name === undefined) return;
     let live = true;
     void load(name, size, color).then((value) => {
       if (live) setSource({ key, value });

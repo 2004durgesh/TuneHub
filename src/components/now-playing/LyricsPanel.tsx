@@ -38,19 +38,21 @@ export function LyricsPanel() {
         glyph="flat"
         title="No lyrics for this song"
         body="JioSaavn doesn't have the words for it yet. Just listen."
+        compact
         style={styles.state}
       />
     );
   }
 
   // A failed fetch isn't "no lyrics": say so and offer a retry.
-  if (lyricsQuery.isError && !lyricsQuery.isFetching) {
+  if ((lyricsQuery.isError && !lyricsQuery.isFetching) || lyricsQuery.isPaused) {
     return (
       <StatePanel
         glyph="broken"
         title="Lyrics didn't load"
         body="That's the connection, not the song. The music keeps playing."
         primary={{ label: 'Retry', onPress: () => void lyricsQuery.refetch() }}
+        compact
         style={styles.state}
       />
     );

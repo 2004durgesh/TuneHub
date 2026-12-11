@@ -11,6 +11,16 @@ export const APP_ICONS = {
   heart: { ios: 'heart', android: 'favorite', web: 'favorite' },
   heartFill: { ios: 'heart.fill', android: 'favorite', web: 'favorite' },
   queue: { ios: 'list.bullet', android: 'queue_music', web: 'queue_music' },
+  playNext: {
+    ios: 'text.line.first.and.arrowtriangle.forward',
+    android: 'queue_play_next',
+    web: 'queue_play_next',
+  },
+  addToQueue: {
+    ios: 'text.line.last.and.arrowtriangle.forward',
+    android: 'playlist_play',
+    web: 'playlist_play',
+  },
   shuffle: { ios: 'shuffle', android: 'shuffle', web: 'shuffle' },
   repeat: { ios: 'repeat', android: 'repeat', web: 'repeat' },
   repeatOne: { ios: 'repeat.1', android: 'repeat_one', web: 'repeat_one' },
