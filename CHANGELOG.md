@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.3.0](https://github.com/2004durgesh/TuneHub/compare/v1.2.1...v1.3.0) (2026-12-11)
+
+### Features
+
+- load remote music data with TanStack Query ([162dbf7](https://github.com/2004durgesh/TuneHub/commit/162dbf795fe38b8c50f7ab58131dcabb13e85752))
+- **player:** reopen the last queue where it stopped after a restart ([ea19a06](https://github.com/2004durgesh/TuneHub/commit/ea19a06e82f6b6c52962c8049b44aa8affe4f5ef))
+- revamp ui with night raga design, @expo/ui controls, every screen state and expo 58.1 ([3bdce35](https://github.com/2004durgesh/TuneHub/commit/3bdce358add86e671121ad7b9bba61fc315bb8d6))
+
+### Bug Fixes
+
+- **player:** reload a stopped track when play is pressed ([a8e412a](https://github.com/2004durgesh/TuneHub/commit/a8e412a0344fc1cb11dc1cfb7003175acc4cb8e8))
+- **ui:** match album, library, downloads, artist and player boards on ios and android ([e5bfda6](https://github.com/2004durgesh/TuneHub/commit/e5bfda68aef6de2ebc990525238013d9b4835e28))
+
 ## [1.2.1](https://github.com/2004durgesh/TuneHub/compare/v1.2.0...v1.2.1) (2026-10-22)
 
 ### Bug Fixes

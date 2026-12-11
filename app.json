@@ -2,7 +2,7 @@
   "expo": {
     "name": "tunehub",
     "slug": "tunehub",
-    "version": "1.2.1",
+    "version": "1.3.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "tunehub",
@@ -10,7 +10,7 @@
     "ios": {
       "icon": "./assets/expo.icon",
       "bundleIdentifier": "com.anonymous.tunehub",
-      "buildNumber": "4"
+      "buildNumber": "5"
     },
     "android": {
       "adaptiveIcon": {
@@ -21,7 +21,7 @@
       },
       "predictiveBackGestureEnabled": false,
       "package": "com.anonymous.tunehub",
-      "versionCode": 4
+      "versionCode": 5
     },
     "plugins": [
       "expo-router",
