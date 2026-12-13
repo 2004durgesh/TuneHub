@@ -1,8 +1,8 @@
 import { Stack, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Pressable, SectionList, StyleSheet, Text, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Pressable, SectionList, StyleSheet, Text, View } from 'react-native';
 
+import { showAlert } from '@/components/native/alert/Alert';
 import { AddToPlaylistSheet } from '@/components/AddToPlaylistSheet';
 import { AppIcon } from '@/components/app-icon';
 import { Artwork } from '@/components/Artwork';
@@ -54,7 +54,7 @@ function ActiveHeader({
     Math.max(items.length, 1);
 
   function stop() {
-    Alert.alert('Stop Downloading?', 'Songs that already finished stay on this device.', [
+    showAlert('Stop Downloading?', 'Songs that already finished stay on this device.', [
       { text: 'Keep Downloading', style: 'cancel' },
       {
         text: 'Stop',
@@ -108,7 +108,7 @@ function SavedHeader({ collection, items, expanded, onToggle }: SavedHeaderProps
       : `${completed.length}/${songCount(items.length)}`;
 
   function handleRemove() {
-    Alert.alert(
+    showAlert(
       'Remove Downloads?',
       `${collection.title} will be removed from this device. Songs you downloaded on their own stay.`,
       [
@@ -153,7 +153,6 @@ function SavedHeader({ collection, items, expanded, onToggle }: SavedHeaderProps
 // ── Screen ────────────────────────────────────────────────────────────────────
 
 export default function DownloadsScreen() {
-  const { top } = useSafeAreaInsets();
   const miniPlayerInset = useMiniPlayerInset();
   const router = useRouter();
   const { downloads, byId, downloadSong, removeAllDownloads } = useDownloads();
@@ -251,35 +250,36 @@ export default function DownloadsScreen() {
   }
 
   function handleRemoveAll() {
-    Alert.alert('Remove All Downloads', 'Downloaded songs will be deleted from this device.', [
+    showAlert('Remove All Downloads', 'Downloaded songs will be deleted from this device.', [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Remove', style: 'destructive', onPress: removeAllDownloads },
     ]);
   }
 
-  const header = (
-    <View style={styles.titleBlock}>
-      <Text style={styles.title} accessibilityRole="header">
-        Downloads
+  const header =
+    completed.length > 0 ? (
+      <Text style={styles.summary}>
+        {`${songCount(completed.length)} · ${formatSize(totalBytes)} on this phone`}
       </Text>
-      {completed.length > 0 && (
-        <Text style={styles.summary}>
-          {`${songCount(completed.length)} · ${formatSize(totalBytes)} on this phone`}
-        </Text>
-      )}
-    </View>
-  );
+    ) : undefined;
 
   return (
-    <View style={[styles.container, { paddingTop: top }]}>
-      <Stack.Screen options={{ headerShown: false }} />
-
-      <View style={styles.topBar}>
-        <ThemedIconButton icon="chevronLeft" label="Back" onPress={() => router.back()} />
-        {downloads.length > 0 && (
-          <ThemedIconButton icon="trash" label="Remove all downloads" onPress={handleRemoveAll} />
-        )}
-      </View>
+    <View style={styles.container}>
+      <Stack.Screen
+        options={{
+          headerRight:
+            downloads.length > 0
+              ? () => (
+                  <ThemedIconButton
+                    icon="trash"
+                    label="Remove all downloads"
+                    onPress={handleRemoveAll}
+                    size={44}
+                  />
+                )
+              : undefined,
+        }}
+      />
 
       {downloads.length === 0 ? (
         <>
@@ -364,15 +364,13 @@ export default function DownloadsScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background },
-  topBar: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.xs,
+  summary: {
+    ...typography.metadata,
+    fontSize: 14,
+    color: colors.textSecondary,
+    paddingHorizontal: screenPadding,
     paddingTop: spacing.xs,
   },
-  titleBlock: { paddingHorizontal: screenPadding, paddingTop: spacing.xs, gap: spacing.xxs },
-  title: { ...typography.screenTitle, color: colors.text },
-  summary: { ...typography.metadata, fontSize: 14, color: colors.textSecondary },
   groupLabel: {
     ...typography.overline,
     color: colors.textSecondary,

@@ -1,12 +1,13 @@
-import { Alert, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Host, Switch } from '@expo/ui';
+import { showAlert } from '@/components/native/alert/Alert';
 import { AppIcon } from '@/components/app-icon';
 import { ThemedList, ThemedListItem } from '@/components/native/list/ThemedList';
 import { useSettingsStore } from '@/store/settingsStore';
 import { appVersion } from '@/services/ota';
 import { clearHistory } from '@/services/storage/history';
-import { colors, spacing, typography } from '@/theme';
+import { colors } from '@/theme';
 
 export default function SettingsScreen() {
   const router = useRouter();
@@ -20,7 +21,7 @@ export default function SettingsScreen() {
   const equalizerPreset = useSettingsStore((s) => s.equalizerPreset);
 
   function handleClearHistory() {
-    Alert.alert(
+    showAlert(
       'Clear Play History',
       'This will remove all songs from your play history. This cannot be undone.',
       [
@@ -34,7 +35,6 @@ export default function SettingsScreen() {
 
   return (
     <View style={styles.screen}>
-      <Text style={styles.header}>Settings</Text>
       <Host style={styles.listHost} colorScheme="dark">
         <ThemedList>
           <ThemedListItem
@@ -85,13 +85,6 @@ const styles = StyleSheet.create({
   screen: {
     flex: 1,
     backgroundColor: colors.background,
-  },
-  header: {
-    ...typography.screenTitle,
-    color: colors.text,
-    marginHorizontal: spacing.md,
-    marginTop: spacing.sm,
-    marginBottom: spacing.sm,
   },
   listHost: {
     flex: 1,

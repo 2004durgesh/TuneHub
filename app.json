@@ -6,7 +6,6 @@
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "tunehub",
-    "userInterfaceStyle": "dark",
     "ios": {
       "icon": "./assets/expo.icon",
       "bundleIdentifier": "com.anonymous.tunehub",
@@ -28,7 +27,6 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#0D0D10",
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 76
         }

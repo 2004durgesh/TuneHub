@@ -10,7 +10,7 @@ import {
   applyEqualizerPreset,
   setEqualizerEnabled as setEqEnabledService,
 } from '@/services/player';
-import { colors, fonts } from '@/theme';
+import { colors } from '@/theme';
 import type { AudioQuality } from '@/types';
 
 const QUALITY_OPTIONS: { value: AudioQuality; label: string; description: string }[] = [
@@ -63,15 +63,7 @@ export default function PlaybackSettingsScreen() {
 
   return (
     <>
-      <Stack.Screen
-        options={{
-          title: 'Playback',
-          headerStyle: { backgroundColor: colors.background },
-          headerTintColor: colors.text,
-          headerTitleStyle: { fontFamily: fonts.displayBold, fontSize: 20 },
-          headerShadowVisible: false,
-        }}
-      />
+      <Stack.Screen options={{ title: 'Playback' }} />
       <View style={[styles.screen, { paddingBottom: insets.bottom }]}>
         <Host style={styles.listHost} colorScheme="dark">
           <ThemedList>

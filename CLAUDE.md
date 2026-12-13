@@ -208,7 +208,11 @@ buttons in the player and mini bar, plus rgba overlays (`glass`, `panelGlass`, `
 ## Styling (`@/theme`)
 
 - No hard-coded values that exist in theme. Import from `@/theme`: `colors`, `spacing`, `screenPadding`, `sectionGap`, `radii`, `typography`, `tabularNums`, `springs`, `timings`, `motion`.
-- Dark-first (`userInterfaceStyle: "dark"`).
+- Natively dark: `app.config.ts` extends `app.json` (the static base `sync-versions.js` edits) with
+  `userInterfaceStyle: 'dark'` and native colours from `palette` — Android `colorPrimary` (accent),
+  window and splash background. It loads `src/theme/colors.ts` with a plain `require` (Node strips
+  the types; Expo transpiles only the config file). The root layout's `NAV_THEME` maps React
+  Navigation's colours to `colors`. Native config changes need `npx expo prebuild` + a rebuild.
 - Type: Bricolage Grotesque (display: `screenTitle`, `heroTitle`, `playerTitle`, `stateTitle`,
   `lyric`, `sectionHeader`, `wordmark`) + Figtree (UI: `button`, `bodyStrong`, `body`,
   `bodySmall`, `label`, `metadata`, `caption`, `overline`). The TTFs live in `assets/fonts/`
@@ -424,6 +428,10 @@ getStoredBundlePath(applicationContext)`, `AppDelegate.swift` returns
   start at 0, vary in size and the reported total overshoots, so `getNextPageParam` stops at a page
   that adds no new songs and `select` dedupes; a failed page shows a retry footer and blocks
   further loads until tapped. Pushed with the artist `name` param for its title.
+- Pushed screens use the native stack header, back button included (no custom `headerLeft`). The
+  root `Stack` sets the shared look (centred title, `displayBold` 20, text tint, no shadow);
+  `_layout.tsx` gives solid screens `OPAQUE_HEADER` and hero screens `TRANSPARENT_HEADER`, and
+  actions go in `headerRight`. Only the tab roots draw their own large titles.
 - Screens with a transparent header over a hero (album, playlist, artist) keep `title: ''` — the
   name is already in the hero, and a header title overlaps the artwork.
 - The other song lists (queue panel, downloads) are `FlatList`/`SectionList`: `SongRow` has a

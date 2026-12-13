@@ -1,8 +1,9 @@
 import { Stack } from 'expo-router';
 import { useState } from 'react';
-import { Alert } from 'react-native';
+
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { showAlert } from '@/components/native/alert/Alert';
 import { CollectionHeader } from '@/components/collection/CollectionHeader';
 import { collectionMeta, downloadedOnly } from '@/components/collection/collectionUtils';
 import { type AddingState, CollectionView } from '@/components/collection/CollectionView';
@@ -39,7 +40,7 @@ export default function HistoryScreen() {
   }
 
   const handleClear = () => {
-    Alert.alert('Clear History', 'Remove all recently played songs?', [
+    showAlert('Clear History', 'Remove all recently played songs?', [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Clear', style: 'destructive', onPress: clearHistory },
     ]);

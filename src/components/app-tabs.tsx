@@ -15,6 +15,7 @@ export default function AppTabs() {
       tintColor={colors.accent}
       iconColor={{ default: colors.textSecondary, selected: colors.onAccentContainer }}
       indicatorColor={colors.accentContainer}
+      rippleColor={colors.accentContainer}
       labelStyle={{
         default: { color: colors.textSecondary },
         selected: { color: colors.text },

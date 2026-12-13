@@ -1,4 +1,4 @@
-import { Button, Host } from '@expo/ui/swift-ui';
+import { Button, Host, Label, Text } from '@expo/ui/swift-ui';
 import {
   buttonBorderShape,
   buttonStyle,
@@ -16,6 +16,10 @@ import { colors, radii } from '@/theme';
 import type { ThemedButtonProps } from './ThemedButton';
 
 const SHRINK = { flex: 1 } as const;
+const FILL = { alignSelf: 'stretch' } as const;
+// A full-width SwiftUI button needs the width on its label: on the button, the style still draws
+// a label-sized background.
+const FILL_LABEL = [frame({ maxWidth: Infinity })];
 
 const STYLE = {
   filled: 'borderedProminent',
@@ -25,7 +29,7 @@ const STYLE = {
   pill: 'bordered',
 } as const;
 
-/** SwiftUI button in the app's colours; sizes to its label (`fill` is Android-only). */
+/** SwiftUI button in the app's colours; sizes to its label unless `fill`. */
 export function ThemedButton({
   label,
   icon,
@@ -34,6 +38,7 @@ export function ThemedButton({
   selected = false,
   size = 'regular',
   disabled = false,
+  fill = false,
   shrinkToEnd = false,
   color,
   style,
@@ -48,13 +53,13 @@ export function ThemedButton({
         : (color ?? (variant === 'text' ? colors.accent : colors.text));
   return (
     <Host
-      matchContents={shrinkToEnd ? { vertical: true } : true}
-      style={[shrinkToEnd && SHRINK, style]}
+      matchContents={fill || shrinkToEnd ? { vertical: true } : true}
+      style={[fill && FILL, shrinkToEnd && SHRINK, style]}
       colorScheme="dark"
     >
       <Button
-        label={label}
-        systemImage={icon ? APP_ICONS[icon].ios : undefined}
+        label={fill ? undefined : label}
+        systemImage={!fill && icon ? APP_ICONS[icon].ios : undefined}
         onPress={onPress}
         modifiers={[
           buttonStyle(STYLE[variant]),
@@ -69,7 +74,15 @@ export function ThemedButton({
             ? [lineLimit(1), frame({ maxWidth: Infinity, alignment: 'trailing' })]
             : []),
         ]}
-      />
+      >
+        {fill ? (
+          icon ? (
+            <Label title={label} systemImage={APP_ICONS[icon].ios} modifiers={FILL_LABEL} />
+          ) : (
+            <Text modifiers={FILL_LABEL}>{label}</Text>
+          )
+        ) : undefined}
+      </Button>
     </Host>
   );
 }

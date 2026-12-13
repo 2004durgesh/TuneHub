@@ -18,7 +18,7 @@ import {
   type Release,
 } from '@/services/ota';
 import { useOtaStore } from '@/store';
-import { colors, fonts } from '@/theme';
+import { colors } from '@/theme';
 
 type ReleaseCheck =
   { state: 'idle' | 'checking' | 'error' } | { state: 'done'; release: Release | null };
@@ -65,15 +65,7 @@ export default function AboutScreen() {
 
   return (
     <>
-      <Stack.Screen
-        options={{
-          title: 'About',
-          headerStyle: { backgroundColor: colors.background },
-          headerTintColor: colors.text,
-          headerTitleStyle: { fontFamily: fonts.displayBold, fontSize: 20 },
-          headerShadowVisible: false,
-        }}
-      />
+      <Stack.Screen options={{ title: 'About' }} />
       <View style={[styles.screen, { paddingBottom: insets.bottom }]}>
         <Host style={styles.listHost} colorScheme="dark">
           <ThemedList>

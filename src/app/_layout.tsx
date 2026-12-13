@@ -1,14 +1,13 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { useFonts } from 'expo-font';
-import { DarkTheme, router, Stack, ThemeProvider } from 'expo-router';
+import { DarkTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
-import { Platform, Pressable } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
-import { AppIcon } from '@/components/app-icon';
 import { NowPlaying } from '@/components/now-playing/NowPlaying';
+import { AlertHost } from '@/components/native/alert/Alert';
 import { Toast } from '@/components/Toast';
 import { UpdateAvailableSheet } from '@/components/UpdateAvailableSheet';
 import { UpdateToast } from '@/components/UpdateToast';
@@ -17,7 +16,7 @@ import { useOtaUpdates } from '@/hooks/useOtaUpdates';
 import { usePlayerBridge } from '@/hooks/usePlayer';
 import { PerfTour, PerfWindows, perfScreenLayout } from '@/perf/perfHarness';
 import { queryClient } from '@/services/query/client';
-import { colors, fontAssets } from '@/theme';
+import { colors, fontAssets, fonts } from '@/theme';
 
 // Held until the fonts load, so the first frame already uses them (local files: a few ms).
 void SplashScreen.preventAutoHideAsync();
@@ -31,24 +30,16 @@ const NAV_THEME = {
     text: colors.text,
     border: colors.border,
     primary: colors.accent,
+    notification: colors.accent,
   },
 };
 
-// iOS keeps its native back button (chevron-only via headerBackButtonDisplayMode);
-// Android's native one is an arrow, so swap in a chevron to match.
-function androidBackButton({ canGoBack }: { canGoBack?: boolean }) {
-  if (!canGoBack) return null;
-  return (
-    <Pressable
-      onPress={() => router.back()}
-      hitSlop={8}
-      accessibilityRole="button"
-      accessibilityLabel="Back"
-    >
-      <AppIcon name="chevronLeft" size={28} color={colors.text} />
-    </Pressable>
-  );
-}
+// Screens with a solid native header (the hero screens keep theirs transparent).
+const OPAQUE_HEADER = {
+  headerShown: true,
+  headerStyle: { backgroundColor: colors.background },
+} as const;
+const TRANSPARENT_HEADER = { headerShown: true, headerTransparent: true } as const;
 
 export default function RootLayout() {
   usePlayerBridge();
@@ -74,55 +65,30 @@ export default function RootLayout() {
               headerShown: false,
               contentStyle: { backgroundColor: colors.background },
               headerBackButtonDisplayMode: 'minimal',
-              headerLeft: Platform.OS === 'android' ? androidBackButton : undefined,
+              headerTitleAlign: 'center',
+              headerTintColor: colors.text,
+              headerTitleStyle: { fontFamily: fonts.displayBold, fontSize: 20 },
+              headerShadowVisible: false,
             }}
           >
             <Stack.Screen name="(tabs)" />
-            <Stack.Screen
-              name="album/[id]"
-              options={{ headerShown: true, headerTransparent: true, headerTintColor: colors.text }}
-            />
-            <Stack.Screen
-              name="artist/[id]"
-              options={{ headerShown: true, headerTransparent: true, headerTintColor: colors.text }}
-            />
-            <Stack.Screen
-              name="artist/[id]/songs"
-              options={{
-                headerShown: true,
-                headerStyle: { backgroundColor: colors.background },
-                headerTintColor: colors.text,
-                headerShadowVisible: false,
-              }}
-            />
-            <Stack.Screen
-              name="playlist/[id]"
-              options={{ headerShown: true, headerTransparent: true, headerTintColor: colors.text }}
-            />
-            <Stack.Screen
-              name="playlist-detail/[id]"
-              options={{ headerShown: true, headerTransparent: true, headerTintColor: colors.text }}
-            />
+            <Stack.Screen name="album/[id]" options={TRANSPARENT_HEADER} />
+            <Stack.Screen name="artist/[id]" options={TRANSPARENT_HEADER} />
+            <Stack.Screen name="artist/[id]/songs" options={OPAQUE_HEADER} />
+            <Stack.Screen name="playlist/[id]" options={TRANSPARENT_HEADER} />
+            <Stack.Screen name="playlist-detail/[id]" options={TRANSPARENT_HEADER} />
             <Stack.Screen name="liked-songs" />
             <Stack.Screen name="history" />
-            <Stack.Screen name="playlists" />
-            <Stack.Screen name="downloads" />
-            <Stack.Screen
-              name="settings/index"
-              options={{
-                headerShown: true,
-                title: '',
-                headerStyle: { backgroundColor: colors.background },
-                headerTintColor: colors.text,
-                headerShadowVisible: false,
-              }}
-            />
-            <Stack.Screen name="settings/playback" options={{ headerShown: true }} />
-            <Stack.Screen name="settings/about" options={{ headerShown: true }} />
+            <Stack.Screen name="playlists" options={OPAQUE_HEADER} />
+            <Stack.Screen name="downloads" options={{ ...OPAQUE_HEADER, title: 'Downloads' }} />
+            <Stack.Screen name="settings/index" options={{ ...OPAQUE_HEADER, title: 'Settings' }} />
+            <Stack.Screen name="settings/playback" options={OPAQUE_HEADER} />
+            <Stack.Screen name="settings/about" options={OPAQUE_HEADER} />
           </Stack>
           {/* Mini player and full player as one morphing surface above every screen. */}
           <NowPlaying />
           <Toast />
+          <AlertHost />
           <UpdateToast />
           <UpdateAvailableSheet />
           <PerfWindows />

@@ -1,9 +1,10 @@
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Alert } from 'react-native';
+
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Playlist } from 'react-native-nitro-player';
 
+import { showAlert } from '@/components/native/alert/Alert';
 import { CollectionHeader } from '@/components/collection/CollectionHeader';
 import { collectionMeta, downloadedOnly } from '@/components/collection/collectionUtils';
 import { type AddingState, CollectionView } from '@/components/collection/CollectionView';
@@ -62,7 +63,7 @@ export default function PlaylistDetailScreen() {
   const rename = (name: string) => void renamePlaylist(id, name).then(load);
 
   const handleOptions = () => {
-    Alert.alert(playlist.name, undefined, [
+    showAlert(playlist.name, undefined, [
       {
         text: 'Rename',
         onPress: () => {
@@ -73,7 +74,7 @@ export default function PlaylistDetailScreen() {
         text: 'Delete playlist',
         style: 'destructive',
         onPress: () =>
-          Alert.alert('Delete Playlist', `Delete "${playlist.name}"? This cannot be undone.`, [
+          showAlert('Delete Playlist', `Delete "${playlist.name}"? This cannot be undone.`, [
             { text: 'Cancel', style: 'cancel' },
             {
               text: 'Delete',
@@ -88,7 +89,7 @@ export default function PlaylistDetailScreen() {
 
   // The row menu offers removing it from this playlist first, then the usual song menu.
   const handleMenu = (song: Song, openMenu: () => void) => {
-    Alert.alert(song.title, undefined, [
+    showAlert(song.title, undefined, [
       {
         text: 'Remove from playlist',
         style: 'destructive',

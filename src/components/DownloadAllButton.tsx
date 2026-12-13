@@ -1,6 +1,6 @@
-import { Alert } from 'react-native';
 import type { StyleProp, ViewStyle } from 'react-native';
 
+import { showAlert } from '@/components/native/alert/Alert';
 import { ThemedIconButton } from '@/components/native/button/ThemedIconButton';
 import {
   cancelCollectionDownloads,
@@ -34,7 +34,7 @@ export function DownloadAllButton({ collection, songs, style }: Props) {
 
   function handlePress() {
     if (downloading) {
-      Alert.alert('Stop Downloading?', 'Songs that already finished stay on this device.', [
+      showAlert('Stop Downloading?', 'Songs that already finished stay on this device.', [
         { text: 'Keep Downloading', style: 'cancel' },
         {
           text: 'Stop',
@@ -43,7 +43,7 @@ export function DownloadAllButton({ collection, songs, style }: Props) {
         },
       ]);
     } else if (done) {
-      Alert.alert(
+      showAlert(
         'Remove Downloads?',
         `${collection.title} will be removed from this device. Songs you downloaded on their own stay.`,
         [

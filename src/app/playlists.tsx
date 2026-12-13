@@ -34,11 +34,7 @@ export default function PlaylistsScreen() {
     <>
       <Stack.Screen
         options={{
-          headerShown: true,
           title: 'Your playlists',
-          headerStyle: { backgroundColor: colors.background },
-          headerTintColor: colors.text,
-          headerShadowVisible: false,
           headerRight: () => (
             <ThemedIconButton icon="add" label="New playlist" onPress={handleCreate} size={44} />
           ),
