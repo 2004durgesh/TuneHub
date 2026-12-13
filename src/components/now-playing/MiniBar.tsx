@@ -19,6 +19,8 @@ const PLAY_SIZE = 48;
 export const MINI_ART_SIZE = 48;
 export const MINI_ART_LEFT = spacing.xs;
 export const MINI_ART_TOP = (MINI_PLAYER_HEIGHT - MINI_ART_SIZE) / 2;
+/** NowPlaying's hairline border around the collapsed bar. */
+export const MINI_BORDER = 1;
 
 type Props = {
   width: number;
@@ -180,7 +182,9 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: spacing.sm + 2,
     right: spacing.sm + 2,
-    bottom: 0,
+    // The bar is laid out inside NowPlaying's border, so its last 2 × border overhang the
+    // container; Android clips them (iOS doesn't), which hid the line.
+    bottom: MINI_BORDER * 2,
     height: PROGRESS_HEIGHT,
     borderRadius: 1,
     backgroundColor: colors.track,

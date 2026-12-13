@@ -4,12 +4,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CollectionHeader } from '@/components/collection/CollectionHeader';
 import { CollectionSkeleton } from '@/components/collection/CollectionSkeleton';
-import { collectionMeta, downloadedOnly, shuffled } from '@/components/collection/collectionUtils';
+import { collectionMeta, downloadedOnly } from '@/components/collection/collectionUtils';
 import { type AddingState, CollectionView } from '@/components/collection/CollectionView';
 import { ErrorState } from '@/components/states/ErrorState';
 import { useAlbum } from '@/hooks/queries';
 import { useOnline } from '@/hooks/useOnline';
-import { playSongs } from '@/hooks/usePlayer';
+import { playSongs, shuffleSongs } from '@/hooks/usePlayer';
 import type { Song } from '@/types';
 
 const SCREEN_OPTIONS = { title: '', headerTransparent: true, headerBackTitle: '' };
@@ -54,7 +54,7 @@ export default function AlbumScreen() {
 
   const handleShuffle = () => {
     const list = playable();
-    if (list.length > 0) void playSongs(shuffled(list), 0);
+    if (list.length > 0) void shuffleSongs(list);
   };
 
   return (

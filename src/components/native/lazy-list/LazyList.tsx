@@ -1,6 +1,6 @@
 import { Host, LazyColumn, RNHostView } from '@expo/ui/jetpack-compose';
 import type { ReactElement } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { EndReached } from './EndReached';
 import { uniqueKeys } from './uniqueKeys';
@@ -36,12 +36,19 @@ export function LazyList<T>({
   bottomInset = 0,
   onEndReached,
 }: LazyListProps<T>) {
+  // Rows measure at their natural width otherwise (a long title pushed the duration and ⋮ off
+  // screen), as on iOS. The lists are always full-width, so pin the RN content to the window.
+  const { width } = useWindowDimensions();
   const keys = uniqueKeys(data.map((item, index) => keyExtractor(item, index)));
 
   return (
     <Host style={styles.host} colorScheme="dark">
       <LazyColumn contentPadding={{ bottom: bottomInset }}>
-        {header ? <RNHostView matchContents={{ vertical: true }}>{header}</RNHostView> : null}
+        {header ? (
+          <RNHostView matchContents={{ vertical: true }}>
+            <View style={{ width }}>{header}</View>
+          </RNHostView>
+        ) : null}
         <LazyColumn.Items
           data={data}
           keyExtractor={(_, index) => keys[index]}
@@ -50,7 +57,7 @@ export function LazyList<T>({
         >
           {(info) => (
             <RNHostView matchContents={{ vertical: true }}>
-              <View>
+              <View style={{ width }}>
                 {renderItem(info)}
                 {onEndReached && info.index === data.length - 1 ? (
                   <EndReached onReached={onEndReached} />
@@ -59,7 +66,11 @@ export function LazyList<T>({
             </RNHostView>
           )}
         </LazyColumn.Items>
-        {footer ? <RNHostView matchContents={{ vertical: true }}>{footer}</RNHostView> : null}
+        {footer ? (
+          <RNHostView matchContents={{ vertical: true }}>
+            <View style={{ width }}>{footer}</View>
+          </RNHostView>
+        ) : null}
       </LazyColumn>
     </Host>
   );

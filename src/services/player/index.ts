@@ -13,6 +13,7 @@ export {
   addToUpNext,
   addToQueue,
   shuffleUpcoming,
+  replaceUpcoming,
   getUpNextSong,
   restoreNowPlaying,
 } from './nitroPlayer';

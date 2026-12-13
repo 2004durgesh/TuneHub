@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { useShallow } from 'zustand/react/shallow';
+import { shuffled } from '@/components/collection/collectionUtils';
 import type { Song } from '@/types';
 import { getPlaybackSession, savePlaybackSession } from '@/services/storage/session';
 import { usePlayerStore, useSettingsStore } from '@/store';
@@ -17,6 +18,7 @@ import {
   next as nextService,
   previous as previousService,
   seek as seekService,
+  replaceUpcoming,
   setEqualizerEnabled,
   applyEqualizerPreset,
 } from '@/services/player';
@@ -103,6 +105,18 @@ function saveSessionOnChange() {
 // Shuffle is a mode: with it on, a new list starts at the tapped song and the rest play shuffled.
 export function playSongs(songs: Song[], startIndex = 0) {
   return playNowService(songs, startIndex, usePlayerStore.getState().shuffle);
+}
+
+/**
+ * A list's Shuffle button. When the playing song is in the list it keeps playing and the rest of
+ * the list follows it, shuffled; otherwise the list starts shuffled.
+ */
+export async function shuffleSongs(songs: Song[]) {
+  const currentId = usePlayerStore.getState().currentSong?.id;
+  if (currentId != null && songs.some((song) => song.id === currentId)) {
+    if (await replaceUpcoming(shuffled(songs))) return playService();
+  }
+  return playNowService(shuffled(songs), 0, false);
 }
 
 // Reflect a seek right away; nitro's next progress report can be up to a second out, and the

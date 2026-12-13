@@ -207,3 +207,20 @@ export async function shuffleUpcoming(): Promise<void> {
   if (!playlistId || PlayerQueue.getPlaylist(playlistId)?.name !== NOW_PLAYING_NAME) return;
   await PlayerQueue.shufflePlaylist(playlistId);
 }
+
+/**
+ * Makes `upcoming` play after the current track, which keeps playing untouched: every other track
+ * leaves the now-playing queue, then `upcoming` is appended. False when our queue isn't playing.
+ */
+export async function replaceUpcoming(upcoming: Song[]): Promise<boolean> {
+  const playlistId = PlayerQueue.getCurrentPlaylistId();
+  const playlist = playlistId ? PlayerQueue.getPlaylist(playlistId) : null;
+  if (!playlistId || playlist?.name !== NOW_PLAYING_NAME) return false;
+  const { currentTrack } = await TrackPlayer.getState();
+  if (!currentTrack) return false;
+  const others = playlist.tracks.filter((t) => t.id !== currentTrack.id).map((t) => t.id);
+  if (others.length > 0) await PlayerQueue.removeTracksFromPlaylist(playlistId, others);
+  const rest = upcoming.filter((song) => song.id !== currentTrack.id).map(songToTrack);
+  if (rest.length > 0) await PlayerQueue.addTracksToPlaylist(playlistId, rest);
+  return true;
+}

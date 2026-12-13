@@ -3,12 +3,12 @@ import { useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CollectionHeader } from '@/components/collection/CollectionHeader';
-import { collectionMeta, downloadedOnly, shuffled } from '@/components/collection/collectionUtils';
+import { collectionMeta, downloadedOnly } from '@/components/collection/collectionUtils';
 import { type AddingState, CollectionView } from '@/components/collection/CollectionView';
 import { EmptyState } from '@/components/states/EmptyState';
 import { useLikedSongs } from '@/hooks/useLikedSongs';
 import { useOnline } from '@/hooks/useOnline';
-import { playSongs } from '@/hooks/usePlayer';
+import { playSongs, shuffleSongs } from '@/hooks/usePlayer';
 import type { Song } from '@/types';
 
 const SCREEN_OPTIONS = {
@@ -65,7 +65,7 @@ export default function LikedSongsScreen() {
             onPlay={() => handlePlay()}
             onShuffle={() => {
               const list = playable();
-              if (list.length > 0) void playSongs(shuffled(list), 0);
+              if (list.length > 0) void shuffleSongs(list);
             }}
           />
         }

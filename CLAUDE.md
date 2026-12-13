@@ -280,6 +280,10 @@ buttons in the player and mini bar, plus rgba overlays (`glass`, `panelGlass`, `
 - Shuffle is nitro-player's native `PlayerQueue.shufflePlaylist` (needs ≥ 1.7.0-alpha.5), via
   `shuffleUpcoming()`: the current track moves first and keeps playing, every other track is
   shuffled behind it. Shuffle is a mode — while it's on, `playNow` shuffles new lists the same way.
+- A list's Shuffle button calls `shuffleSongs(list)` (`src/hooks/usePlayer.ts`): when the playing
+  song is in the list it keeps playing and `replaceUpcoming` swaps everything else in the
+  now-playing queue for the rest of the list, shuffled (no reload, so no restart); otherwise the
+  list starts shuffled.
 - Equalizer settings apply through `src/services/player/equalizer.ts` (`setEqualizerEnabled`, `applyEqualizerPreset`); persisted EQ re-applies on player setup.
 - The last session survives restarts. nitro-player saves the `__nowplaying__` playlist natively;
   `usePlayerBridge` saves the rest to MMKV `playback_session` (`src/services/storage/session.ts`:

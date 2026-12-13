@@ -5,14 +5,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Playlist } from 'react-native-nitro-player';
 
 import { CollectionHeader } from '@/components/collection/CollectionHeader';
-import { collectionMeta, downloadedOnly, shuffled } from '@/components/collection/collectionUtils';
+import { collectionMeta, downloadedOnly } from '@/components/collection/collectionUtils';
 import { type AddingState, CollectionView } from '@/components/collection/CollectionView';
 import { PlaylistNameSheet, promptPlaylistName } from '@/components/collection/PlaylistNameSheet';
 import { ThemedIconButton } from '@/components/native/button/ThemedIconButton';
 import { EmptyState } from '@/components/states/EmptyState';
 import { ErrorState } from '@/components/states/ErrorState';
 import { useOnline } from '@/hooks/useOnline';
-import { playSongs } from '@/hooks/usePlayer';
+import { playSongs, shuffleSongs } from '@/hooks/usePlayer';
 import {
   deletePlaylist,
   getPlaylist,
@@ -143,7 +143,7 @@ export default function PlaylistDetailScreen() {
               onPlay={() => handlePlay()}
               onShuffle={() => {
                 const list = playable();
-                if (list.length > 0) void playSongs(shuffled(list), 0);
+                if (list.length > 0) void shuffleSongs(list);
               }}
             />
           }

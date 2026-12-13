@@ -26,10 +26,9 @@ import { colors, playerTones, radii, spacing, springs, timings } from '@/theme';
 import type { ArtworkColors } from '@/types';
 import { FailedCard } from './FailedCard';
 import { FullPlayer, fullArtworkSize, fullArtworkTop, type Panel } from './FullPlayer';
-import { MINI_ART_LEFT, MINI_ART_SIZE, MINI_ART_TOP, MiniBar } from './MiniBar';
+import { MINI_ART_LEFT, MINI_ART_SIZE, MINI_ART_TOP, MINI_BORDER, MiniBar } from './MiniBar';
 
 const SIDE = spacing.xs;
-const HAIRLINE = 1;
 const SWIPE_VELOCITY = 600;
 const LYRICS_OPEN_AT = 0.4;
 const ART_SHRINK = 0.08;
@@ -254,7 +253,7 @@ function NowPlayingSurface() {
       width: interpolate(p, [0, 1], [miniWidth, W]),
       height: interpolate(p, [0, 1], [MINI_PLAYER_HEIGHT, H]),
       borderRadius: interpolate(p, [0, 1], [radii.lg, 0]),
-      borderWidth: interpolate(p, [0, 0.2], [HAIRLINE, 0], Extrapolation.CLAMP),
+      borderWidth: interpolate(p, [0, 0.2], [MINI_BORDER, 0], Extrapolation.CLAMP),
       backgroundColor: interpolateColor(p, [0, 1], [MINI_BG, FULL_BG]),
     };
   });

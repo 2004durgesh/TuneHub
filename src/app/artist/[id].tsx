@@ -7,7 +7,7 @@ import { AddToPlaylistSheet } from '@/components/AddToPlaylistSheet';
 import { Artwork } from '@/components/Artwork';
 import ArtworkCard from '@/components/ArtworkCard';
 import { CollectionSongRow } from '@/components/collection/CollectionSongRow';
-import { downloadedOnly, shuffled } from '@/components/collection/collectionUtils';
+import { downloadedOnly } from '@/components/collection/collectionUtils';
 import { ThemedButton } from '@/components/native/button/ThemedButton';
 import { SongActionSheet } from '@/components/SongActionSheet';
 import { ErrorState } from '@/components/states/ErrorState';
@@ -19,7 +19,7 @@ import { useArtist } from '@/hooks/queries';
 import { useArtworkColors } from '@/hooks/useArtworkColors';
 import { useMiniPlayerInset } from '@/hooks/useMiniPlayerPlacement';
 import { useOnline } from '@/hooks/useOnline';
-import { playSongs, useCurrentSongId } from '@/hooks/usePlayer';
+import { playSongs, shuffleSongs, useCurrentSongId } from '@/hooks/usePlayer';
 import { colors, radii, screenPadding, sectionGap, spacing, typography } from '@/theme';
 import type { AlbumSummary, Song } from '@/types';
 
@@ -105,7 +105,7 @@ export default function ArtistScreen() {
 
   const handleShuffle = () => {
     const list = playable();
-    if (list.length > 0) void playSongs(shuffled(list), 0);
+    if (list.length > 0) void shuffleSongs(list);
   };
 
   const openAlbum = (album: AlbumSummary) => router.push(`/album/${album.id}`);

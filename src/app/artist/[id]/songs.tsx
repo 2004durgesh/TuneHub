@@ -2,7 +2,7 @@ import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 
-import { downloadedOnly, shuffled } from '@/components/collection/collectionUtils';
+import { downloadedOnly } from '@/components/collection/collectionUtils';
 import { type AddingState, CollectionView } from '@/components/collection/CollectionView';
 import { ThemedButton } from '@/components/native/button/ThemedButton';
 import { BusyIndicator } from '@/components/native/progress/BusyIndicator';
@@ -12,7 +12,7 @@ import { InlineError } from '@/components/states/InlineError';
 import { Skeleton, songRowShapes } from '@/components/states/Skeleton';
 import { useArtistSongs } from '@/hooks/queries';
 import { useOnline } from '@/hooks/useOnline';
-import { playSongs } from '@/hooks/usePlayer';
+import { playSongs, shuffleSongs } from '@/hooks/usePlayer';
 import { colors, screenPadding, spacing } from '@/theme';
 import type { Song } from '@/types';
 
@@ -104,7 +104,7 @@ export default function ArtistSongsScreen() {
               label="Shuffle"
               onPress={() => {
                 const list = playable();
-                if (list.length > 0) void playSongs(shuffled(list), 0);
+                if (list.length > 0) void shuffleSongs(list);
               }}
               variant="tonal"
             />

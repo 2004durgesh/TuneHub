@@ -38,6 +38,43 @@ function keepDark(hex: string): string {
   return color;
 }
 
+function contrast(a: string, b: string): number {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+function toHsl(hex: string): [number, number, number] {
+  const [r, g, b] = rgb(hex).map((v) => v / 255);
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const l = (max + min) / 2;
+  if (max === min) return [0, 0, l];
+  const d = max - min;
+  const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+  const h =
+    max === r ? (g - b) / d + (g < b ? 6 : 0) : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [h / 6, s, l];
+}
+
+function fromHsl(h: number, s: number, l: number): string {
+  const channel = (n: number) => {
+    const k = (n + h * 12) % 12;
+    return 255 * (l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1)));
+  };
+  return toHex([channel(0), channel(8), channel(4)]);
+}
+
+// Lightened (keeping its hue and saturation) until it reads at least 4.5:1 on `against`.
+function keepLight(hex: string, against: string): string {
+  const [h, s, start] = toHsl(hex);
+  let color = hex;
+  for (let l = start, i = 0; i < 12 && contrast(color, against) < 4.5; i++) {
+    l = Math.min(0.92, l + 0.05);
+    color = fromHsl(h, s, l);
+  }
+  return color;
+}
+
 export type PlayerTones = {
   base: string;
   mini: string;
@@ -57,10 +94,11 @@ const NEUTRAL_TONES: PlayerTones = {
 /** The player, mini bar and backdrop tones for a cover's palette (neutral without one). */
 export function playerTones(artwork: ArtworkColors | null, atmosphere: boolean): PlayerTones {
   if (!artwork || !atmosphere) return NEUTRAL_TONES;
+  const mini = keepDark(mix(artwork.primary, palette.background, 0.72));
   return {
     base: keepDark(mix(artwork.detail, palette.background, 0.6)),
-    mini: keepDark(mix(artwork.primary, palette.background, 0.72)),
-    line: artwork.primary,
+    mini,
+    line: keepLight(artwork.primary, mini),
     secondaryText: mix(artwork.primary, palette.text, 0.75),
     blobs: [
       withAlpha(artwork.primary, 0.42),
