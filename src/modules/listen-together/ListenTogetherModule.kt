@@ -1,9 +1,11 @@
 package com.anonymous.tunehub.modules
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
+import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.functions.Coroutine
 import expo.modules.kotlin.modules.Module
-import expo.modules.kotlin.functions.Coroutine
 import expo.modules.kotlin.modules.ModuleDefinition
 
 /**
@@ -18,6 +20,8 @@ class ListenTogetherModule : Module() {
   private val advertiser by advertiserHolder
   private val browserHolder = lazy { ServiceBrowser(context(), emit) }
   private val browser by browserHolder
+  private val hotspotHolder = lazy { LocalHotspot(context()) }
+  private val hotspot by hotspotHolder
 
   override fun definition() = ModuleDefinition {
     Name("ListenTogetherModule")
@@ -63,9 +67,22 @@ class ListenTogetherModule : Module() {
 
     AsyncFunction("disconnect") { client.disconnect() }
 
-    AsyncFunction("scanCode") Coroutine { ->
+    // Google's scanner draws its own screen; the colours are for iOS's
+    AsyncFunction("scanCode") Coroutine { _: Map<String, String> ->
       QrScanner.scan(requireNotNull(appContext.currentActivity) { "No activity to scan from" })
     }
+
+    AsyncFunction("startLocalHotspot") Coroutine { ->
+      check(requestHotspotPermission(appContext.permissions)) { "No permission for a hotspot" }
+      hotspot.start()
+    }
+
+    AsyncFunction("stopLocalHotspot") { hotspot.stop() }.runOnQueue(Queues.MAIN)
+
+    AsyncFunction("copyText") { text: String ->
+      context().getSystemService(ClipboardManager::class.java)
+        .setPrimaryClip(ClipData.newPlainText("TuneHub", text))
+    }.runOnQueue(Queues.MAIN)
 
     OnDestroy {
       client.disconnect()
@@ -73,6 +90,7 @@ class ListenTogetherModule : Module() {
       // Only what was used: creating them needs the React context, which may be gone by now
       if (advertiserHolder.isInitialized()) advertiser.stop()
       if (browserHolder.isInitialized()) browser.stop()
+      if (hotspotHolder.isInitialized()) hotspot.stop()
     }
   }
 

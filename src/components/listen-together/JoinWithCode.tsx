@@ -3,12 +3,8 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { ThemedButton } from '@/components/native/button/ThemedButton';
 import { ThemedTextInput } from '@/components/native/text-input/ThemedTextInput';
-import {
-  joinSession,
-  normalizeCode,
-  ownLanAddress,
-  parseJoinCode,
-} from '@/services/listen-together';
+import { normalizeCode, ownLanAddress, parseJoinCode } from '@/services/listen-together';
+import type { SessionInvite } from '@/types';
 import { colors, fonts, spacing, typography } from '@/theme';
 
 import { sessionStyles } from './sessionStyles';
@@ -16,12 +12,19 @@ import { sessionStyles } from './sessionStyles';
 // The code as the design draws it in the field: large, bold, spaced out
 const CODE_TEXT = { fontSize: 22, fontWeight: '800', letterSpacing: 3 } as const;
 
-type Props = { onScanCode: () => void; onJoined: () => void };
+type Props = {
+  onScanCode: () => void;
+  /** A code that reads as an invite: the sheet joins it (`code` as typed, for an error later) */
+  onJoin: (invite: SessionInvite, code: string) => void;
+  /** Back here after a code found no session: the code again, and why */
+  initialCode?: string;
+  initialError?: string | null;
+};
 
 /** Joining with the code under a host's QR code */
-export function JoinWithCode({ onScanCode, onJoined }: Props) {
-  const [code, setCode] = useState('');
-  const [error, setError] = useState<string | null>(null);
+export function JoinWithCode({ onScanCode, onJoin, initialCode = '', initialError = null }: Props) {
+  const [code, setCode] = useState(initialCode);
+  const [error, setError] = useState<string | null>(initialError);
 
   const join = async () => {
     const invite = parseJoinCode(code, await ownLanAddress());
@@ -34,8 +37,8 @@ export function JoinWithCode({ onScanCode, onJoined }: Props) {
       return;
     }
     setError(null);
-    onJoined();
-    await joinSession(invite);
+    // The invite's name is the code as the host shows it (K7Q·2MX), however it was typed
+    onJoin(invite, invite.hostName);
   };
 
   return (
@@ -45,6 +48,7 @@ export function JoinWithCode({ onScanCode, onJoined }: Props) {
       <Text style={styles.label}>Join code</Text>
       <View style={[styles.field, error != null && styles.fieldError]}>
         <ThemedTextInput
+          defaultValue={initialCode}
           onChangeText={(text) => {
             setCode(text);
             setError(null);

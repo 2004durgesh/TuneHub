@@ -39,10 +39,15 @@ type ListenTogetherModule = EventEmitter<ListenTogetherEvents> & {
   sendToHost: (line: string) => void;
   disconnect: () => Promise<void>;
   /**
-   * Scans a QR code with the platform's scanner (Google's on Android, VisionKit on iOS): its text, or
-   * null when closed. Rejects where the device can't scan or the camera isn't allowed (iOS).
+   * Scans a QR code with the platform's scanner (Google's on Android, VisionKit on iOS, with a card in
+   * `colors`): its text, `#type-code` for "Type a code instead" (iOS), or null when closed. Rejects
+   * where the device can't scan or the camera isn't allowed (iOS).
    */
-  scanCode: () => Promise<string | null>;
+  scanCode: (colors: Record<string, string>) => Promise<string | null>;
+  /** Android: starts a local-only hotspot (asks for permission first); its network name and password */
+  startLocalHotspot: () => Promise<{ ssid: string; password: string }>;
+  stopLocalHotspot: () => Promise<void>;
+  copyText: (text: string) => Promise<void>;
 };
 
 /**

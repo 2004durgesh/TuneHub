@@ -26,6 +26,10 @@ type SessionState = {
   /** As a guest: how many listen to the host, this device included */
   listeners: number;
   ended: { reason: SessionEndReason; hostName: string | null } | null;
+  /** On a local network (Wi-Fi or a hotspot) as the sheet last checked; null before it has */
+  onLan: boolean | null;
+  /** Android: the hotspot this phone runs for Listen Together */
+  hotspot: { ssid: string; password: string } | null;
 };
 
 type SessionStore = SessionState & {
@@ -43,6 +47,8 @@ type SessionStore = SessionState & {
   setListeners: (listeners: number) => void;
   setEnded: (reason: SessionEndReason, hostName: string | null) => void;
   clearEnded: () => void;
+  setOnLan: (onLan: boolean) => void;
+  setHotspot: (hotspot: { ssid: string; password: string } | null) => void;
 };
 
 const EMPTY_SESSION = {
@@ -60,6 +66,8 @@ export const useSessionStore = create<SessionStore>((set) => ({
   ...EMPTY_SESSION,
   nearby: [],
   ended: null,
+  onLan: null,
+  hotspot: null,
 
   setRole: (role, hostName) =>
     set((s) =>
@@ -88,4 +96,6 @@ export const useSessionStore = create<SessionStore>((set) => ({
   setListeners: (listeners) => set({ listeners }),
   setEnded: (reason, hostName) => set({ ...EMPTY_SESSION, ended: { reason, hostName } }),
   clearEnded: () => set({ ended: null }),
+  setOnLan: (onLan) => set({ onLan }),
+  setHotspot: (hotspot) => set({ hotspot }),
 }));

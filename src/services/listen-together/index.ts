@@ -9,6 +9,8 @@ import { advertise, stopServer, toNearbyDevice } from './presence';
 import { emitSession } from './sessionEvents';
 
 export { subscribeSession } from './sessionEvents';
+export { copyText, startHotspot, stopHotspot, wifiCode } from './hotspot';
+export type { Hotspot } from './hotspot';
 export {
   getRecentSession,
   inviteLink,
@@ -125,13 +127,17 @@ export const requestSong = (song: Song) => guest.requestSong(song);
 export const resetInviteToken = () => host.resetToken();
 
 /**
- * Scans a session's QR code: its invite, `cancelled`, or `other` for a QR code that isn't one.
- * Rejects where the device can't scan or the camera isn't allowed.
+ * Scans a session's QR code: its invite, `cancelled`, `typeCode` (iOS's "Type a code instead") or
+ * `other` for a QR code that isn't one. Rejects where the device can't scan or the camera isn't
+ * allowed. `colors` style iOS's card.
  */
-export async function scanForInvite(): Promise<SessionInvite | 'cancelled' | 'other'> {
+export async function scanForInvite(
+  colors: Record<string, string>,
+): Promise<SessionInvite | 'cancelled' | 'typeCode' | 'other'> {
   if (!listenTogether) return 'cancelled';
-  const text = await listenTogether.scanCode();
+  const text = await listenTogether.scanCode(colors);
   if (text === null) return 'cancelled';
+  if (text === '#type-code') return 'typeCode';
   return inviteFromLink(text) ?? 'other';
 }
 

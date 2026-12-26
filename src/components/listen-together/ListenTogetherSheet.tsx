@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ScrollView, Share, useWindowDimensions, View } from 'react-native';
+import { Platform, ScrollView, Share, useWindowDimensions, View } from 'react-native';
 
 import { SheetModal } from '@/components/native/sheet/SheetModal';
 import { showAlert } from '@/components/native/alert/Alert';
@@ -8,23 +8,35 @@ import {
   inviteLink,
   joinCode,
   joinSession,
+  ownLanAddress,
   scanForInvite,
+  startHosting,
+  startHotspot,
   startNearby,
+  stopHotspot,
   stopNearby,
   type RecentSession,
 } from '@/services/listen-together';
-import { useSessionStore, useSettingsStore } from '@/store';
-import { spacing } from '@/theme';
+import { usePlayerStore, useSessionStore, useSettingsStore } from '@/store';
+import { colors, spacing } from '@/theme';
+import type { SessionInvite } from '@/types';
 
 import { AskingSession } from './AskingSession';
 import { GuestSession } from './GuestSession';
 import { HostingHeader } from './HostingHeader';
 import { HostingSession } from './HostingSession';
+import { HotspotView } from './HotspotView';
 import { IdleSession } from './IdleSession';
 import { JoinWithCode } from './JoinWithCode';
+import { NoWifi } from './NoWifi';
+import { PersonalHotspot } from './PersonalHotspot';
 import { sessionStyles } from './sessionStyles';
 
 type Props = { visible: boolean; onClose: () => void };
+
+function hostWhatPlays() {
+  void startHosting(usePlayerStore.getState().currentSong);
+}
 
 // The share sheet can't present over this one: close it, then share once it has animated away
 const SHEET_CLOSE_MS = 350;
@@ -32,6 +44,14 @@ const SHEET_CLOSE_MS = 350;
 const MAX_HEIGHT = 0.82;
 // The hosting view's pinned title and subtitle, which the scrolling part makes room for
 const PINNED_HEADER = 64;
+// iOS's scanner card, in the app's colours (Google's scanner on Android draws its own)
+const SCAN_COLORS = {
+  accent: colors.accent,
+  onAccent: colors.onAccent,
+  surface: colors.surfaceHigh,
+  text: colors.text,
+  textSecondary: colors.textSecondary,
+};
 
 /** Listen Together: start, join or run a session of phones playing in sync on the Wi-Fi */
 export function ListenTogetherSheet({ visible, onClose }: Props) {
@@ -39,7 +59,27 @@ export function ListenTogetherSheet({ visible, onClose }: Props) {
   const invite = useSessionStore((s) => s.invite);
   const markUsed = useSettingsStore((s) => s.markListenTogetherUsed);
   const { height } = useWindowDimensions();
-  const [view, setView] = useState<'main' | 'code'>('main');
+  const [view, setView] = useState<'main' | 'code' | 'personalHotspot'>('main');
+  const ended = useSessionStore((s) => s.ended);
+  const onLan = useSessionStore((s) => s.onLan);
+  const hotspot = useSessionStore((s) => s.hotspot);
+  const setOnLan = useSessionStore((s) => s.setOnLan);
+  const setHotspot = useSessionStore((s) => s.setHotspot);
+  // A code being tried: when it finds no session, the sheet goes back to it with why
+  const [codeAttempt, setCodeAttempt] = useState<string | null>(null);
+  const [codeError, setCodeError] = useState<string | null>(null);
+  const [failedCode, setFailedCode] = useState<{ ended: unknown; code: string } | null>(null);
+  if (codeAttempt && ended && ended !== failedCode?.ended) {
+    if (ended.reason === 'unreachable' || ended.reason === 'lost') {
+      setFailedCode({ ended, code: codeAttempt });
+      setCodeError(
+        `No session found for ${codeAttempt}. Check the code, and that you’re on the same Wi-Fi as the host.`,
+      );
+      setView('code');
+    }
+    setCodeAttempt(null);
+  }
+  if (codeAttempt && role === 'guest') setCodeAttempt(null);
   const [recent, setRecent] = useState<RecentSession | null>(null);
   const [wasVisible, setWasVisible] = useState(visible);
   // A new sheet each time it opens: iOS keeps the height it last measured, and closing with the
@@ -67,10 +107,50 @@ export function ListenTogetherSheet({ visible, onClose }: Props) {
     if (!visible) return;
     markUsed();
     void startNearby();
+    void ownLanAddress().then((address) => setOnLan(address !== null));
     return () => {
       void stopNearby();
     };
-  }, [visible, markUsed]);
+  }, [visible, markUsed, setOnLan]);
+
+  const joinWithCode = (invite: SessionInvite, code: string) => {
+    setCodeAttempt(code);
+    setCodeError(null);
+    setView('main');
+    void joinSession(invite);
+  };
+
+  const makeHotspot = () => {
+    if (Platform.OS === 'ios') {
+      setView('personalHotspot');
+      return;
+    }
+    void startHotspot()
+      .then((made) => {
+        setHotspot(made);
+        setOnLan(true);
+      })
+      .catch((error: unknown) => {
+        const denied = error instanceof Error && error.message.includes('permission');
+        showAlert(
+          'Couldn’t make a hotspot',
+          denied
+            ? 'Allow Nearby devices for TuneHub in Settings, then try again.'
+            : 'Your phone didn’t start one. Turn on its hotspot in Settings, then come back.',
+        );
+      });
+  };
+
+  const turnOffHotspot = () => {
+    void stopHotspot();
+    setHotspot(null);
+    void ownLanAddress().then((address) => setOnLan(address !== null));
+  };
+
+  const startSession = () => {
+    setView('main');
+    hostWhatPlays();
+  };
 
   const shareInvite = () => {
     if (!invite) return;
@@ -85,9 +165,13 @@ export function ListenTogetherSheet({ visible, onClose }: Props) {
   };
 
   const scanCode = () => {
-    void scanForInvite()
+    void scanForInvite(SCAN_COLORS)
       .then((result) => {
         if (result === 'cancelled') return;
+        if (result === 'typeCode') {
+          setView('code');
+          return;
+        }
         if (result === 'other') {
           showAlert('Not a TuneHub code', 'Scan the code on the host’s Listen Together screen.');
           return;
@@ -114,7 +198,19 @@ export function ListenTogetherSheet({ visible, onClose }: Props) {
     ) : role === 'joining' || role === 'pending' ? (
       <AskingSession />
     ) : view === 'code' ? (
-      <JoinWithCode onScanCode={scanCode} onJoined={() => setView('main')} />
+      <JoinWithCode
+        key={failedCode?.code ?? 'new'}
+        onScanCode={scanCode}
+        onJoin={joinWithCode}
+        initialCode={failedCode?.code}
+        initialError={codeError}
+      />
+    ) : view === 'personalHotspot' ? (
+      <PersonalHotspot onStart={startSession} />
+    ) : hotspot ? (
+      <HotspotView hotspot={hotspot} onStart={startSession} onTurnOff={turnOffHotspot} />
+    ) : onLan === false ? (
+      <NoWifi onHotspot={makeHotspot} />
     ) : (
       <IdleSession
         recent={recent}

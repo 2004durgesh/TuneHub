@@ -1,5 +1,6 @@
 // The app target imports Expo modules as internal (see SceneDelegate.swift), so this module is internal too
 internal import ExpoModulesCore
+import UIKit
 
 /// Listen Together's transport: a session server for the host, a client for a guest, Bonjour to find each other, and
 /// the monotonic clock both sides time playback by. Messages are JSON lines JS writes and reads; clock sync is native.
@@ -56,9 +57,20 @@ final class ListenTogetherModule: Module {
 
     AsyncFunction("disconnect") { self.client.disconnect() }
 
-    AsyncFunction("scanCode") { () async throws -> String? in
-      try await QrScanner.scan()
+    AsyncFunction("scanCode") { (colors: [String: String]) async throws -> String? in
+      try await QrScanner.scan(colors: colors)
     }
+
+    // An app can't make a hotspot on iOS: the sheet sends people to Personal Hotspot instead
+    AsyncFunction("startLocalHotspot") { () throws -> [String: String] in
+      throw ListenTogetherError.hotspotUnavailable
+    }
+
+    AsyncFunction("stopLocalHotspot") {}
+
+    AsyncFunction("copyText") { (text: String) in
+      UIPasteboard.general.string = text
+    }.runOnQueue(.main)
 
     OnDestroy {
       self.client.disconnect()

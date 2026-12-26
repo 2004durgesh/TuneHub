@@ -1,9 +1,15 @@
 // Listen Together's native needs (src/modules/listen-together):
 //   - Android: Google's code scanner for the in-app Scan code. Kotlin inline modules compile in the
 //     `:expo` project, which the app's dependencies don't reach, so the library goes in there.
+//   - Android: what a local-only hotspot needs: Nearby devices (13+, never used for location) and,
+//     before 13, precise location.
 //   - iOS: the camera prompt for VisionKit's scanner (the local network keys are in app.json).
 
-const { withInfoPlist, withProjectBuildGradle } = require('expo/config-plugins');
+const {
+  withAndroidManifest,
+  withInfoPlist,
+  withProjectBuildGradle,
+} = require('expo/config-plugins');
 const { mergeContents } = require('@expo/config-plugins/build/utils/generateCode');
 
 const TAG = 'tunehub-listen-together';
@@ -35,4 +41,22 @@ const withCameraPrompt = (config) =>
     return config;
   });
 
-module.exports = (config) => withCameraPrompt(withCodeScanner(config));
+const withHotspotPermissions = (config) =>
+  withAndroidManifest(config, (config) => {
+    const manifest = config.modResults.manifest;
+    manifest['uses-permission'] = manifest['uses-permission'] ?? [];
+    const permissions = manifest['uses-permission'];
+    const add = (name, attributes = {}) => {
+      if (permissions.some((entry) => entry.$['android:name'] === name)) return;
+      permissions.push({ $: { 'android:name': name, ...attributes } });
+    };
+    add('android.permission.ACCESS_WIFI_STATE');
+    add('android.permission.CHANGE_WIFI_STATE');
+    add('android.permission.NEARBY_WIFI_DEVICES', {
+      'android:usesPermissionFlags': 'neverForLocation',
+    });
+    add('android.permission.ACCESS_FINE_LOCATION', { 'android:maxSdkVersion': '32' });
+    return config;
+  });
+
+module.exports = (config) => withCameraPrompt(withHotspotPermissions(withCodeScanner(config)));

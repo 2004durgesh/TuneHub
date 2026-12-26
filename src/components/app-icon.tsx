@@ -51,6 +51,7 @@ export const APP_ICONS = {
   autoAccept: { ios: 'checklist', android: 'playlist_add_check', web: 'playlist_add_check' },
   lock: { ios: 'lock', android: 'lock', web: 'lock' },
   resetCode: { ios: 'arrow.triangle.2.circlepath', android: 'sync', web: 'sync' },
+  copy: { ios: 'doc.on.doc', android: 'content_copy', web: 'content_copy' },
   album: { ios: 'square.stack', android: 'album', web: 'album' },
   artist: { ios: 'music.mic', android: 'mic', web: 'mic' },
   warning: { ios: 'exclamationmark.triangle.fill', android: 'warning', web: 'warning' },
