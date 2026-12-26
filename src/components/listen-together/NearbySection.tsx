@@ -3,8 +3,11 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { ThemedButton } from '@/components/native/button/ThemedButton';
 import { BusyIndicator } from '@/components/native/progress/BusyIndicator';
-import { joinNearby } from '@/services/listen-together';
-import { useSessionStore } from '@/store';
+import { StateGlyph } from '@/components/states/StateGlyph';
+import { showAlert } from '@/components/native/alert/Alert';
+import { showToast } from '@/components/Toast';
+import { joinNearby, movePlayback } from '@/services/listen-together';
+import { usePlayerStore, useSessionStore } from '@/store';
 import { colors, fonts, radii, spacing } from '@/theme';
 import type { NearbyDevice } from '@/types';
 
@@ -14,6 +17,11 @@ import { sessionStyles } from './sessionStyles';
 
 // How long it looks before saying nobody's there
 const EMPTY_AFTER_MS = 8000;
+// Where found devices will show: title and subtitle widths of two rows
+const PLACEHOLDERS = [
+  ['55%', '35%'],
+  ['45%', '28%'],
+] as const;
 
 const hostSubtitle = (device: NearbyDevice) => {
   if (!device.compatible) return 'Update TuneHub to join';
@@ -21,9 +29,34 @@ const hostSubtitle = (device: NearbyDevice) => {
   return device.song ? `${listening} · ${device.song}` : listening;
 };
 
-/** TuneHub sessions on this Wi-Fi: looking, nobody yet, or the hosts found */
-export function NearbySection() {
-  const hosts = useSessionStore((s) => s.nearby).filter((device) => device.role === 'host');
+// The toast draws under the sheet: it shows once the sheet has closed
+const SHEET_CLOSE_MS = 350;
+
+function moveTo(device: NearbyDevice, onMoved: () => void) {
+  const current = usePlayerStore.getState().currentSong;
+  if (!current) return;
+  void movePlayback(device, current).then((moved) => {
+    if (!moved) {
+      showAlert(
+        `Couldn't reach ${device.name}`,
+        'Check that it has TuneHub open on the same Wi-Fi, then try again.',
+      );
+      return;
+    }
+    onMoved();
+    setTimeout(() => showToast(`Playing on ${device.name}`), SHEET_CLOSE_MS);
+  });
+}
+
+type Props = { onMoved: () => void };
+
+/** TuneHub devices on this Wi-Fi: sessions to join, then idle devices to move playback to */
+export function NearbySection({ onMoved }: Props) {
+  const nearby = useSessionStore((s) => s.nearby);
+  const hasSong = usePlayerStore((s) => s.currentSong != null);
+  const hosts = nearby.filter((device) => device.role === 'host');
+  const idle = nearby.filter((device) => device.role === 'idle');
+  const found = [...hosts, ...idle];
   const [lookedLong, setLookedLong] = useState(false);
   useEffect(() => {
     const timer = setTimeout(() => setLookedLong(true), EMPTY_AFTER_MS);
@@ -36,29 +69,51 @@ export function NearbySection() {
         <Text style={sessionStyles.label}>Nearby</Text>
         <BusyIndicator size={14} accessibilityLabel="Looking for devices" />
       </View>
-      {hosts.length > 0 ? (
+      {found.length > 0 ? (
         <View style={sessionStyles.card}>
-          {hosts.map((device, index) => (
-            <SessionRow
-              key={device.id}
-              leading={<Avatar name={device.name} tone={index === 0 ? 'accent' : 'neutral'} />}
-              title={`${device.name}'s session`}
-              subtitle={hostSubtitle(device)}
-              divider={index < hosts.length - 1}
-              trailing={
-                <ThemedButton
-                  label="Join"
-                  variant="tonal"
-                  size="compact"
-                  disabled={!device.compatible}
-                  onPress={() => void joinNearby(device)}
-                />
-              }
-            />
-          ))}
+          {found.map((device, index) =>
+            device.role === 'host' ? (
+              <SessionRow
+                key={device.id}
+                leading={<Avatar name={device.name} tone={index === 0 ? 'accent' : 'neutral'} />}
+                title={`${device.name}'s session`}
+                subtitle={hostSubtitle(device)}
+                divider={index < found.length - 1}
+                trailing={
+                  <ThemedButton
+                    label="Join"
+                    variant="tonal"
+                    size="compact"
+                    disabled={!device.compatible}
+                    onPress={() => void joinNearby(device)}
+                  />
+                }
+              />
+            ) : (
+              <SessionRow
+                key={device.id}
+                leading={<Avatar icon="phone" />}
+                title={device.name}
+                subtitle={
+                  device.compatible ? 'Not in a session' : 'Update TuneHub to move playback'
+                }
+                divider={index < found.length - 1}
+                trailing={
+                  <ThemedButton
+                    label="Move playback"
+                    variant="tonal"
+                    size="compact"
+                    disabled={!device.compatible || !hasSong}
+                    onPress={() => moveTo(device, onMoved)}
+                  />
+                }
+              />
+            ),
+          )}
         </View>
       ) : lookedLong ? (
         <View style={[sessionStyles.card, styles.empty]}>
+          <StateGlyph variant="flat" width={140} />
           <Text style={styles.emptyTitle}>No one nearby yet</Text>
           <Text style={[sessionStyles.subtitle, styles.center]}>
             Ask a friend to open Listen Together on the same Wi-Fi, or join with their code.
@@ -67,18 +122,29 @@ export function NearbySection() {
       ) : (
         <View style={sessionStyles.card} accessibilityState={{ busy: true }}>
           <SessionRow
-            leading={<Avatar icon="wifi" />}
+            leading={
+              <View style={styles.placeholderAvatar}>
+                <BusyIndicator size={20} accessibilityLabel="Looking" />
+              </View>
+            }
             title="Looking on this Wi-Fi…"
             subtitle="Phones show up as they open TuneHub"
             divider
           />
-          <View style={styles.placeholder}>
-            <View style={styles.placeholderAvatar} />
-            <View style={styles.placeholderLines}>
-              <View style={[styles.placeholderLine, { width: '55%' }]} />
-              <View style={[styles.placeholderLine, styles.placeholderShort]} />
+          {PLACEHOLDERS.map((widths, index) => (
+            <View
+              key={widths[0]}
+              style={[styles.placeholder, index < PLACEHOLDERS.length - 1 && styles.divider]}
+            >
+              <View style={styles.placeholderAvatar} />
+              <View style={styles.placeholderLines}>
+                <View style={[styles.placeholderLine, { width: widths[0] }]} />
+                <View
+                  style={[styles.placeholderLine, styles.placeholderShort, { width: widths[1] }]}
+                />
+              </View>
             </View>
-          </View>
+          ))}
         </View>
       )}
     </>
@@ -95,6 +161,7 @@ const styles = StyleSheet.create({
   },
   empty: {
     alignItems: 'center',
+    gap: spacing.sm,
     paddingVertical: spacing.ml,
     paddingHorizontal: spacing.ml,
   },
@@ -120,6 +187,12 @@ const styles = StyleSheet.create({
     height: 40,
     borderRadius: 20,
     backgroundColor: colors.surfaceHighest,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  divider: {
+    borderBottomWidth: 1,
+    borderBottomColor: colors.surfaceHighest,
   },
   placeholderLines: {
     flex: 1,
@@ -131,7 +204,6 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surfaceHighest,
   },
   placeholderShort: {
-    width: '35%',
     height: 10,
   },
 });

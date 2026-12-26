@@ -23,3 +23,10 @@ allprojects {
 
 apply plugin: "expo-root-project"
 apply plugin: "com.facebook.react.rootproject"
+// @generated begin tunehub-listen-together - expo prebuild (DO NOT MODIFY) sync-894b52331637362a2b8067a0596b45a9b20e8c2e
+project(':expo') {
+  pluginManager.withPlugin('com.android.library') {
+    dependencies { implementation("com.google.android.gms:play-services-code-scanner:16.1.0") }
+  }
+}
+// @generated end tunehub-listen-together

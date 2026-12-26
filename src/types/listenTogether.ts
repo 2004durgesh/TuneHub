@@ -38,7 +38,7 @@ export type SessionInvite = { address: string; port: number; token: string; host
 /** What the session service reports, for the session store and the toasts */
 export type SessionEvent =
   | { type: 'hosting'; invite: SessionInvite | null }
-  | { type: 'joining'; hostName: string | null }
+  | { type: 'joining'; hostName: string | null; listeners?: number }
   | { type: 'pending'; hostName: string | null }
   | { type: 'joined'; hostName: string }
   | { type: 'left' }
@@ -52,4 +52,6 @@ export type SessionEvent =
   | { type: 'nearbyLost'; id: string }
   | { type: 'sync'; driftMs: number | null }
   /** As a guest: how many are listening to the host, this device included */
-  | { type: 'listeners'; count: number };
+  | { type: 'listeners'; count: number }
+  /** Another device moved its playback here */
+  | { type: 'handoff'; from: string; song: string };

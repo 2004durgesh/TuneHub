@@ -1,7 +1,9 @@
 package com.anonymous.tunehub.modules
 
 import android.content.Context
+import expo.modules.kotlin.functions.Coroutine
 import expo.modules.kotlin.modules.Module
+import expo.modules.kotlin.functions.Coroutine
 import expo.modules.kotlin.modules.ModuleDefinition
 
 /**
@@ -60,6 +62,10 @@ class ListenTogetherModule : Module() {
     Function("sendToHost") { line: String -> client.send(line) }
 
     AsyncFunction("disconnect") { client.disconnect() }
+
+    AsyncFunction("scanCode") Coroutine { ->
+      QrScanner.scan(requireNotNull(appContext.currentActivity) { "No activity to scan from" })
+    }
 
     OnDestroy {
       client.disconnect()

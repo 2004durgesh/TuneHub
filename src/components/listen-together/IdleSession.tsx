@@ -1,4 +1,4 @@
-import { Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
 import { ThemedButton } from '@/components/native/button/ThemedButton';
 import { useDeviceName } from '@/hooks/useListenTogether';
@@ -14,6 +14,9 @@ import { sessionStyles } from './sessionStyles';
 type Props = {
   recent: RecentSession | null;
   onJoinWithCode: () => void;
+  onScanCode: () => void;
+  /** Playback moved to another device: the sheet closes */
+  onMoved: () => void;
 };
 
 function startSession() {
@@ -27,7 +30,7 @@ function leftAgo(leftAt: number | null): string {
 }
 
 /** Not in a session: start one, join with a code, rejoin the last one or join one nearby */
-export function IdleSession({ recent, onJoinWithCode }: Props) {
+export function IdleSession({ recent, onJoinWithCode, onScanCode, onMoved }: Props) {
   const visible = useSettingsStore((s) => s.visibleNearby);
   const setVisible = useSettingsStore((s) => s.setVisibleNearby);
   const deviceName = useDeviceName();
@@ -38,14 +41,28 @@ export function IdleSession({ recent, onJoinWithCode }: Props) {
       <Text style={sessionStyles.subtitle}>Play the same song on every phone on this Wi-Fi.</Text>
       <View style={sessionStyles.actions}>
         <ThemedButton label="Start a session" icon="listenTogether" fill onPress={startSession} />
-        <ThemedButton
-          label="Join with code"
-          icon="qrCode"
-          variant="tonal"
-          size="compact"
-          fill
-          onPress={onJoinWithCode}
-        />
+        <View style={sessionStyles.row}>
+          <View style={styles.half}>
+            <ThemedButton
+              label="Join with code"
+              icon="hash"
+              variant="tonal"
+              size="compact"
+              fill
+              onPress={onJoinWithCode}
+            />
+          </View>
+          <View style={styles.half}>
+            <ThemedButton
+              label="Scan code"
+              icon="scanCode"
+              variant="tonal"
+              size="compact"
+              fill
+              onPress={onScanCode}
+            />
+          </View>
+        </View>
       </View>
 
       {recent && (
@@ -69,7 +86,7 @@ export function IdleSession({ recent, onJoinWithCode }: Props) {
         </>
       )}
 
-      <NearbySection />
+      <NearbySection onMoved={onMoved} />
 
       <View style={[sessionStyles.card, { marginTop: 16 }]}>
         <SessionRow
@@ -88,3 +105,9 @@ export function IdleSession({ recent, onJoinWithCode }: Props) {
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  half: {
+    flex: 1,
+  },
+});

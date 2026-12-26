@@ -49,6 +49,8 @@ const FILL = { alignSelf: 'stretch' } as const;
 const SHRINK = { flex: 1 } as const;
 const TEXT_BLEED = { marginHorizontal: -12 } as const;
 
+const COMPACT_PADDING = { start: 16, end: 16 };
+
 const COMPONENTS = {
   filled: Button,
   tonal: FilledTonalButton,
@@ -108,6 +110,8 @@ export function ThemedButton({
       shape={Shape.RoundedCorner({
         cornerRadii: { topStart: radius, topEnd: radius, bottomStart: radius, bottomEnd: radius },
       })}
+      // Compact buttons share a row (Join with code · Scan code): M3's 24 dp sides left no room for the label
+      contentPadding={size === 'compact' ? COMPACT_PADDING : undefined}
       modifiers={[height(size === 'regular' ? 52 : 44), ...(fill ? [fillMaxWidth()] : [])]}
     >
       {iconSource ? (

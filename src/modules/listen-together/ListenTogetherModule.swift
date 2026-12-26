@@ -56,6 +56,10 @@ final class ListenTogetherModule: Module {
 
     AsyncFunction("disconnect") { self.client.disconnect() }
 
+    AsyncFunction("scanCode") { () async throws -> String? in
+      try await QrScanner.scan()
+    }
+
     OnDestroy {
       self.client.disconnect()
       self.server.stop()

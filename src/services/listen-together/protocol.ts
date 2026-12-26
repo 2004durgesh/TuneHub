@@ -30,7 +30,9 @@ export type HostMessage =
   /** This guest becomes the host: it starts hosting and answers `promoted` */
   | { t: 'promote' }
   /** The session moved to a new host: join it with `token` */
-  | { t: 'migrate'; host: string; port: number; token: string; hostName: string };
+  | { t: 'migrate'; host: string; port: number; token: string; hostName: string }
+  /** An idle device took over the playback a `handoff` moved to it */
+  | { t: 'handoffDone' };
 
 export type GuestMessage =
   | { t: 'hello'; v: number; deviceId: string; name: string; token?: string }
@@ -38,7 +40,16 @@ export type GuestMessage =
   | { t: 'reaction'; emoji: string }
   | { t: 'status'; driftMs: number | null; buffering: boolean }
   /** A promoted guest now hosting, at `port` (its address is the one it connected from) */
-  | { t: 'promoted'; port: number; token: string };
+  | { t: 'promoted'; port: number; token: string }
+  /** Move playback: an idle device plays `songs` from `positionMs` and the sender stops */
+  | {
+      t: 'handoff';
+      v: number;
+      from: string;
+      songs: Song[];
+      positionMs: number;
+      playing: boolean;
+    };
 
 export const encode = (message: HostMessage | GuestMessage) => JSON.stringify(message);
 
@@ -115,6 +126,8 @@ export function parseHostMessage(line: string): HostMessage | null {
         : null;
     case 'promote':
       return { t: 'promote' };
+    case 'handoffDone':
+      return { t: 'handoffDone' };
     case 'migrate':
       return isString(message.host) &&
         isNumber(message.port) &&
@@ -158,6 +171,22 @@ export function parseGuestMessage(line: string): GuestMessage | null {
     case 'promoted':
       return isNumber(message.port) && isString(message.token)
         ? { t: 'promoted', port: message.port, token: message.token }
+        : null;
+    case 'handoff':
+      return isNumber(message.v) &&
+        isString(message.from) &&
+        isSongs(message.songs) &&
+        message.songs.length > 0 &&
+        isNumber(message.positionMs) &&
+        typeof message.playing === 'boolean'
+        ? {
+            t: 'handoff',
+            v: message.v,
+            from: message.from.slice(0, 40),
+            songs: message.songs,
+            positionMs: message.positionMs,
+            playing: message.playing,
+          }
         : null;
     default:
       return null;

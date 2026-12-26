@@ -23,7 +23,8 @@ const FILL_LABEL = [frame({ maxWidth: Infinity })];
 
 const STYLE = {
   filled: 'borderedProminent',
-  tonal: 'bordered',
+  // A solid surfaceHighest fill, as the design draws it; `bordered` tints a pale glass of the label colour
+  tonal: 'borderedProminent',
   outlined: 'bordered',
   text: 'borderless',
   pill: 'bordered',
@@ -47,13 +48,15 @@ export function ThemedButton({
   const tone =
     variant === 'filled'
       ? colors.accent
-      : variant === 'pill'
-        ? selected
-          ? colors.text
-          : colors.textTertiary
-        : variant === 'destructive'
-          ? colors.error
-          : (color ?? (variant === 'text' ? colors.accent : colors.text));
+      : variant === 'tonal'
+        ? colors.surfaceHighest
+        : variant === 'pill'
+          ? selected
+            ? colors.text
+            : colors.textTertiary
+          : variant === 'destructive'
+            ? colors.error
+            : (color ?? (variant === 'text' ? colors.accent : colors.text));
   return (
     <Host
       matchContents={fill || shrinkToEnd ? { vertical: true } : true}
@@ -68,6 +71,7 @@ export function ThemedButton({
           buttonStyle(STYLE[variant]),
           tint(tone),
           ...(variant === 'filled' ? [foregroundStyle(colors.onAccent)] : []),
+          ...(variant === 'tonal' ? [foregroundStyle(color ?? colors.text)] : []),
           ...(variant === 'pill' ? [foregroundStyle(color ?? colors.text)] : []),
           controlSize(size === 'regular' ? 'large' : 'regular'),
           buttonBorderShape('roundedRectangle', size === 'regular' ? radii.card : radii.md),

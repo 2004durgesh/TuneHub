@@ -13,10 +13,13 @@ import { colors, fonts, spacing, typography } from '@/theme';
 
 import { sessionStyles } from './sessionStyles';
 
-type Props = { onBack: () => void; onJoined: () => void };
+// The code as the design draws it in the field: large, bold, spaced out
+const CODE_TEXT = { fontSize: 22, fontWeight: '800', letterSpacing: 3 } as const;
+
+type Props = { onScanCode: () => void; onJoined: () => void };
 
 /** Joining with the code under a host's QR code */
-export function JoinWithCode({ onBack, onJoined }: Props) {
+export function JoinWithCode({ onScanCode, onJoined }: Props) {
   const [code, setCode] = useState('');
   const [error, setError] = useState<string | null>(null);
 
@@ -46,6 +49,7 @@ export function JoinWithCode({ onBack, onJoined }: Props) {
             setCode(text);
             setError(null);
           }}
+          textStyle={CODE_TEXT}
           placeholder="K7Q·2MX"
           autoCapitalize="characters"
           autoCorrect={false}
@@ -59,7 +63,14 @@ export function JoinWithCode({ onBack, onJoined }: Props) {
       </Text>
       <View style={sessionStyles.actions}>
         <ThemedButton label="Join" fill onPress={() => void join()} />
-        <ThemedButton label="Back" variant="text" color={colors.textSecondary} onPress={onBack} />
+        <ThemedButton
+          label="Scan code instead"
+          icon="scanCode"
+          variant="text"
+          size="compact"
+          onPress={onScanCode}
+          style={styles.centered}
+        />
       </View>
     </View>
   );
@@ -73,9 +84,13 @@ const styles = StyleSheet.create({
     marginBottom: spacing.xs,
   },
   field: {
+    height: 64,
+    justifyContent: 'center',
+    paddingHorizontal: spacing.md,
     borderRadius: 12,
     borderWidth: 2,
     borderColor: colors.accent,
+    backgroundColor: colors.surface,
   },
   fieldError: {
     borderColor: colors.error,
@@ -89,5 +104,8 @@ const styles = StyleSheet.create({
   },
   helperError: {
     color: colors.error,
+  },
+  centered: {
+    alignSelf: 'center',
   },
 });

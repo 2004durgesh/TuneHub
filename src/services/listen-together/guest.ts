@@ -57,6 +57,8 @@ export async function join(target: {
   port: number;
   token?: string;
   hostName?: string;
+  /** How many listen to it, when Nearby said */
+  listeners?: number;
 }): Promise<void> {
   if (active) await leave();
   active = true;
@@ -66,7 +68,7 @@ export async function join(target: {
   offsetMs = null;
   seekLeadMs = 0;
   joined = { host: target.host, port: target.port, token: target.token };
-  emitSession({ type: 'joining', hostName });
+  emitSession({ type: 'joining', hostName, listeners: target.listeners });
   try {
     await native().connect(target.host, target.port);
   } catch {

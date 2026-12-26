@@ -5,6 +5,8 @@ enum ListenTogetherError: LocalizedError {
   case invalidAddress(String, Int)
   case timedOut
   case closed
+  case scanUnavailable
+  case cameraDenied
 
   var errorDescription: String? {
     switch self {
@@ -14,6 +16,10 @@ enum ListenTogetherError: LocalizedError {
       return "The host didn't answer"
     case .closed:
       return "The connection closed"
+    case .scanUnavailable:
+      return "This device can't scan codes in the app"
+    case .cameraDenied:
+      return "TuneHub isn't allowed to use the camera"
     }
   }
 }

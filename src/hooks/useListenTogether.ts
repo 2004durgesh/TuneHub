@@ -128,6 +128,7 @@ function applySessionEvent(event: SessionEvent) {
       return;
     case 'joining':
       store.setRole('joining', event.hostName);
+      store.setListeners(event.listeners ?? 0);
       return;
     case 'pending':
       store.setRole('pending', event.hostName);
@@ -189,6 +190,9 @@ function applySessionEvent(event: SessionEvent) {
       return;
     case 'listeners':
       store.setListeners(event.count);
+      return;
+    case 'handoff':
+      showToast(`Playing ${event.song} from ${event.from}`);
       return;
   }
 }

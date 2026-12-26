@@ -56,6 +56,18 @@ export function parseInvite(
   return { address, port, token, hostName: value('n') || address };
 }
 
+/** The invite a scanned QR code or a pasted link holds, or null when it's something else */
+export function inviteFromLink(text: string): SessionInvite | null {
+  const match = /^tunehub:\/\/join\?(.*)$/.exec(text.trim());
+  if (!match) return null;
+  const params: Record<string, string> = {};
+  for (const pair of match[1].split('&')) {
+    const [key, value = ''] = pair.split('=');
+    if (key) params[key] = decodeURIComponent(value);
+  }
+  return parseInvite(params);
+}
+
 /**
  * The code under the QR code, `K7Q·2MX`: the last two parts of the host's address and the token. A
  * guest fills in the first two parts from its own address. A host that couldn't listen on

@@ -38,7 +38,8 @@
       "expo-font",
       "expo-image",
       "expo-status-bar",
-      "./plugins/withAndroidReleaseConfig"
+      "./plugins/withAndroidReleaseConfig",
+      "./plugins/withListenTogether"
     ],
     "experiments": {
       "typedRoutes": true,

@@ -38,6 +38,11 @@ type ListenTogetherModule = EventEmitter<ListenTogetherEvents> & {
   connect: (host: string, port: number) => Promise<void>;
   sendToHost: (line: string) => void;
   disconnect: () => Promise<void>;
+  /**
+   * Scans a QR code with the platform's scanner (Google's on Android, VisionKit on iOS): its text, or
+   * null when closed. Rejects where the device can't scan or the camera isn't allowed (iOS).
+   */
+  scanCode: () => Promise<string | null>;
 };
 
 /**

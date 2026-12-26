@@ -1,7 +1,9 @@
 import { listenTogether } from '@/modules/listen-together/listenTogether';
 import type { NearbyDevice, SessionInvite, Song } from '@/types';
+import { inviteFromLink } from './invite';
 import { configureSession, type SessionConfig } from './config';
 import * as guest from './guest';
+import * as handoff from './handoff';
 import * as host from './host';
 import { advertise, stopServer, toNearbyDevice } from './presence';
 import { emitSession } from './sessionEvents';
@@ -33,10 +35,19 @@ function wire() {
   );
   listenTogether.addListener('onPeerLeft', ({ peerId }) => host.onPeerLeft(peerId));
   listenTogether.addListener('onMessage', ({ peerId, line }) => {
-    if (peerId === 'host') guest.onHostLine(line);
-    else host.onGuestLine(peerId, line);
+    if (peerId === 'host') {
+      if (handoff.isMoving()) handoff.onReply(line);
+      else guest.onHostLine(line);
+    } else if (host.isHosting()) {
+      host.onGuestLine(peerId, line);
+    } else {
+      void handoff.receive(peerId, line);
+    }
   });
-  listenTogether.addListener('onDisconnected', () => guest.onDisconnected());
+  listenTogether.addListener('onDisconnected', () => {
+    if (handoff.isMoving()) handoff.onDisconnected();
+    else guest.onDisconnected();
+  });
   listenTogether.addListener('onClock', (clock) => guest.onClock(clock));
   listenTogether.addListener('onServiceFound', (service) => {
     const device = toNearbyDevice(service);
@@ -87,10 +98,22 @@ export async function joinNearby(device: NearbyDevice) {
   if (!device.address || !device.port) return;
   wire();
   if (host.isHosting()) await endSession();
-  await guest.join({ host: device.address, port: device.port, hostName: device.name });
+  await guest.join({
+    host: device.address,
+    port: device.port,
+    hostName: device.name,
+    listeners: device.listeners,
+  });
 }
 
 export const leaveSession = () => guest.leave();
+
+/** Moves playback to an idle device nearby; true once it plays there */
+export async function movePlayback(device: NearbyDevice, current: Song): Promise<boolean> {
+  if (host.isHosting() || guest.isGuest()) return false;
+  wire();
+  return handoff.moveTo(device, current);
+}
 
 export const allowGuest = (peerId: string) => host.allow(peerId);
 export const denyGuest = (peerId: string) => host.deny(peerId);
@@ -100,6 +123,17 @@ export const requestSong = (song: Song) => guest.requestSong(song);
 
 /** A new invite token; the old QR code, code and links stop working */
 export const resetInviteToken = () => host.resetToken();
+
+/**
+ * Scans a session's QR code: its invite, `cancelled`, or `other` for a QR code that isn't one.
+ * Rejects where the device can't scan or the camera isn't allowed.
+ */
+export async function scanForInvite(): Promise<SessionInvite | 'cancelled' | 'other'> {
+  if (!listenTogether) return 'cancelled';
+  const text = await listenTogether.scanCode();
+  if (text === null) return 'cancelled';
+  return inviteFromLink(text) ?? 'other';
+}
 
 /** This device's address on the local network, for reading a typed join code */
 export async function ownLanAddress(): Promise<string | null> {
