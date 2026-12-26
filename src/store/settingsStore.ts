@@ -10,6 +10,14 @@ type SettingsState = {
   reducedMotion: boolean;
   equalizerEnabled: boolean;
   equalizerPreset: string;
+  /** Listen Together: plays this much ahead of the host, for Bluetooth speakers and headphones */
+  syncOffsetMs: number;
+  /** What other TuneHub devices call this one; null for the device's own name */
+  deviceName: string | null;
+  /** Advertised to TuneHub devices on the Wi-Fi while the app is open, once Listen Together was used */
+  visibleNearby: boolean;
+  listenTogetherUsed: boolean;
+  autoAcceptRequests: boolean;
 };
 
 type SettingsStore = SettingsState & {
@@ -18,6 +26,11 @@ type SettingsStore = SettingsState & {
   toggleReducedMotion: () => void;
   setEqualizerEnabled: (enabled: boolean) => void;
   setEqualizerPreset: (preset: string) => void;
+  setSyncOffsetMs: (offset: number) => void;
+  setDeviceName: (name: string | null) => void;
+  setVisibleNearby: (visible: boolean) => void;
+  markListenTogetherUsed: () => void;
+  setAutoAcceptRequests: (autoAccept: boolean) => void;
 };
 
 const defaults: SettingsState = {
@@ -26,6 +39,11 @@ const defaults: SettingsState = {
   reducedMotion: false,
   equalizerEnabled: false,
   equalizerPreset: 'Flat',
+  syncOffsetMs: 0,
+  deviceName: null,
+  visibleNearby: true,
+  listenTogetherUsed: false,
+  autoAcceptRequests: false,
 };
 
 function hydrate(): SettingsState {
@@ -47,6 +65,11 @@ function persist(state: SettingsState): void {
     reducedMotion: state.reducedMotion,
     equalizerEnabled: state.equalizerEnabled,
     equalizerPreset: state.equalizerPreset,
+    syncOffsetMs: state.syncOffsetMs,
+    deviceName: state.deviceName,
+    visibleNearby: state.visibleNearby,
+    listenTogetherUsed: state.listenTogetherUsed,
+    autoAcceptRequests: state.autoAcceptRequests,
   };
   storage.set(STORAGE_KEY, JSON.stringify(snapshot));
 }
@@ -72,6 +95,27 @@ export const useSettingsStore = create<SettingsStore>((set, get) => ({
   },
   setEqualizerPreset: (equalizerPreset) => {
     set({ equalizerPreset });
+    persist(get());
+  },
+  setSyncOffsetMs: (syncOffsetMs) => {
+    set({ syncOffsetMs });
+    persist(get());
+  },
+  setDeviceName: (deviceName) => {
+    set({ deviceName });
+    persist(get());
+  },
+  setVisibleNearby: (visibleNearby) => {
+    set({ visibleNearby });
+    persist(get());
+  },
+  markListenTogetherUsed: () => {
+    if (get().listenTogetherUsed) return;
+    set({ listenTogetherUsed: true });
+    persist(get());
+  },
+  setAutoAcceptRequests: (autoAcceptRequests) => {
+    set({ autoAcceptRequests });
     persist(get());
   },
 }));

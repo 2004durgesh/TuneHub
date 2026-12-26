@@ -3,7 +3,8 @@ import { useShallow } from 'zustand/react/shallow';
 import { shuffled } from '@/components/collection/collectionUtils';
 import type { Song } from '@/types';
 import { getPlaybackSession, savePlaybackSession } from '@/services/storage/session';
-import { usePlayerStore, useSettingsStore } from '@/store';
+import { showToast } from '@/components/Toast';
+import { usePlayerStore, useSessionStore, useSettingsStore } from '@/store';
 import { loadArtworkImage } from './useArtworkImage';
 import { recordPlay } from './useHistory';
 import {
@@ -142,11 +143,22 @@ export function usePlayer() {
     playbackState,
     isPlaying: playbackState === 'playing',
     playSongs,
-    togglePlayPause: () => (playbackState === 'playing' ? pauseService() : playService()),
-    next: nextService,
-    previous: previousService,
-    seek,
+    togglePlayPause: () => {
+      if (followingHost()) return;
+      return playbackState === 'playing' ? pauseService() : playService();
+    },
+    next: () => (followingHost() ? undefined : nextService()),
+    previous: () => (followingHost() ? undefined : previousService()),
+    seek: (seconds: number) => (followingHost() ? undefined : seek(seconds)),
   };
+}
+
+/** True (and says so) while this device follows a Listen Together host, which controls playback */
+export function followingHost(): boolean {
+  const { role, hostName } = useSessionStore.getState();
+  if (role !== 'guest') return false;
+  showToast(`${hostName ?? 'The host'} controls playback`);
+  return true;
 }
 
 /** The current song's id, for highlighting its row; doesn't re-render on play/pause. */

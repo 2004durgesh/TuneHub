@@ -98,19 +98,75 @@ async function ensureNowPlaying(): Promise<string> {
  */
 export async function playNow(songs: Song[], startIndex = 0, shuffle = false): Promise<void> {
   if (songs.length === 0) return;
+  const playlistId = await loadQueue(songs, startIndex);
+  // Once loaded, the tapped song is the current track, which the shuffle pins first.
+  if (shuffle) await PlayerQueue.shufflePlaylist(playlistId);
+  await TrackPlayer.play();
+}
 
-  // Recreate the playlist to clear any prior contents.
+// Recreates the now-playing playlist with `songs` (a clean slate) and loads it at `startIndex`.
+async function loadQueue(songs: Song[], startIndex: number): Promise<string> {
   const prev = PlayerQueue.getAllPlaylists().find((p) => p.name === NOW_PLAYING_NAME);
   if (prev) {
     await PlayerQueue.deletePlaylist(prev.id);
   }
   nowPlayingId = await PlayerQueue.createPlaylist(NOW_PLAYING_NAME);
-
   await PlayerQueue.addTracksToPlaylist(nowPlayingId, songs.map(songToTrack));
   await PlayerQueue.loadPlaylist(nowPlayingId, startIndex);
-  // Once loaded, the tapped song is the current track, which the shuffle pins first.
-  if (shuffle) await PlayerQueue.shufflePlaylist(nowPlayingId);
-  await TrackPlayer.play();
+  return nowPlayingId;
+}
+
+/** A Listen Together guest following its host: `songs` from `startIndex`, at `position`. */
+export async function loadSessionQueue(
+  songs: Song[],
+  startIndex: number,
+  position: number,
+  playing: boolean,
+): Promise<void> {
+  if (songs.length === 0) return;
+  await loadQueue(songs, startIndex);
+  if (position > 0) await TrackPlayer.seek(position);
+  if (playing) await TrackPlayer.play();
+}
+
+/** Where playback is and when: `atMs` is on `now`'s clock, halfway through the read. */
+export type PositionSample = {
+  songId: string | null;
+  positionMs: number;
+  atMs: number;
+  playing: boolean;
+  buffering: boolean;
+};
+
+export async function getPositionSample(now: () => number): Promise<PositionSample> {
+  const before = now();
+  const { currentTrack, currentPosition, currentState } = await TrackPlayer.getState();
+  const after = now();
+  return {
+    songId: currentTrack?.id ?? null,
+    positionMs: currentPosition * 1000,
+    atMs: (before + after) / 2,
+    playing: currentState === 'playing',
+    buffering: currentState === 'buffering',
+  };
+}
+
+/** Up to `limit` songs after the current one, in the order they'll play. */
+export async function getUpcomingSongs(limit: number): Promise<Song[]> {
+  const [queue, { currentTrack }] = await Promise.all([
+    TrackPlayer.getActualQueue(),
+    TrackPlayer.getState(),
+  ]);
+  const start = currentTrack ? queue.findIndex((track) => track.id === currentTrack.id) + 1 : 0;
+  return queue.slice(start, start + limit).map(trackToSong);
+}
+
+/** Plays `songId` if it's queued (already preloaded when it's next); false when it isn't. */
+export async function skipToSong(songId: string): Promise<boolean> {
+  const queue = await TrackPlayer.getActualQueue();
+  const index = queue.findIndex((track) => track.id === songId);
+  if (index < 0) return false;
+  return TrackPlayer.skipToIndex(index);
 }
 
 export type RestoredPlayback = {

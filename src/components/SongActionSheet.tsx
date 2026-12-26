@@ -8,7 +8,9 @@ import type { IconName } from '@/components/app-icon';
 import { SheetModal } from '@/components/native/sheet/SheetModal';
 import { downloadSong, removeDownload, useDownload } from '@/hooks/useDownloads';
 import { useLikedSongs } from '@/hooks/useLikedSongs';
+import { useIsSessionGuest } from '@/hooks/useListenTogether';
 import { playSongs, useCurrentSongId } from '@/hooks/usePlayer';
+import { requestSong } from '@/services/listen-together';
 import { addToUpNext, playNext } from '@/services/player';
 import { showToast } from '@/components/Toast';
 import { colors, radii, spacing, typography } from '@/theme';
@@ -56,6 +58,8 @@ export function SongActionSheet({ song, onClose, onAddToPlaylist }: Props) {
   const currentSongId = useCurrentSongId();
   const liked = song != null ? isLiked(song.id) : false;
   const canQueue = song != null && currentSongId != null && currentSongId !== song.id;
+  // A Listen Together guest asks the host instead
+  const isGuest = useIsSessionGuest();
 
   function handlePlayNow() {
     if (song == null) return;
@@ -66,6 +70,12 @@ export function SongActionSheet({ song, onClose, onAddToPlaylist }: Props) {
   function handlePlayNext() {
     if (song == null) return;
     void playNext(song).then(() => showToast(`${song.title} plays next`));
+    onClose();
+  }
+
+  function handleRequest() {
+    if (song == null) return;
+    void requestSong(song).then(() => showToast(`Requested ${song.title}`));
     onClose();
   }
 
@@ -137,11 +147,17 @@ export function SongActionSheet({ song, onClose, onAddToPlaylist }: Props) {
 
           <View style={styles.divider} />
 
-          <ActionRow icon="play" label="Play Now" onPress={handlePlayNow} />
-          {canQueue && (
+          {isGuest ? (
+            <ActionRow icon="request" label="Request" onPress={handleRequest} />
+          ) : (
             <>
-              <ActionRow icon="playNext" label="Play Next" onPress={handlePlayNext} />
-              <ActionRow icon="addToQueue" label="Add to Queue" onPress={handleAddToQueue} />
+              <ActionRow icon="play" label="Play Now" onPress={handlePlayNow} />
+              {canQueue && (
+                <>
+                  <ActionRow icon="playNext" label="Play Next" onPress={handlePlayNext} />
+                  <ActionRow icon="addToQueue" label="Add to Queue" onPress={handleAddToQueue} />
+                </>
+              )}
             </>
           )}
           <ActionRow icon="playlistAdd" label="Add to Playlist" onPress={handleAddToPlaylist} />

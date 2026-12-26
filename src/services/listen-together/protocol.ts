@@ -1,0 +1,159 @@
+import type { SessionEndReason, Song } from '@/types';
+
+/** Raised when a message changes incompatibly; devices on different versions can't share a session */
+export const PROTOCOL_VERSION = 1;
+
+/** The host's playback at host-clock time `atMs` (milliseconds, `now()` plus the guest's offset) */
+export type PlaybackSnapshot = {
+  song: Song | null;
+  positionMs: number;
+  atMs: number;
+  playing: boolean;
+  seq: number;
+};
+
+/** The reasons a host ends a guest's session (the others are the guest's own: lost, unreachable) */
+type EndReason = Extract<SessionEndReason, 'host-ended' | 'version' | 'denied'>;
+
+export type HostMessage =
+  | { t: 'welcome'; hostName: string; state: PlaybackSnapshot; upcoming: Song[] }
+  | { t: 'pending' }
+  | { t: 'state'; state: PlaybackSnapshot }
+  | { t: 'queue'; upcoming: Song[] }
+  | { t: 'reaction'; from: string; emoji: string }
+  | { t: 'ended'; reason: EndReason }
+  /** This guest becomes the host: it starts hosting and answers `promoted` */
+  | { t: 'promote' }
+  /** The session moved to a new host: join it with `token` */
+  | { t: 'migrate'; host: string; port: number; token: string; hostName: string };
+
+export type GuestMessage =
+  | { t: 'hello'; v: number; deviceId: string; name: string; token?: string }
+  | { t: 'request'; song: Song }
+  | { t: 'reaction'; emoji: string }
+  | { t: 'status'; driftMs: number | null; buffering: boolean }
+  /** A promoted guest now hosting, at `port` (its address is the one it connected from) */
+  | { t: 'promoted'; port: number; token: string };
+
+export const encode = (message: HostMessage | GuestMessage) => JSON.stringify(message);
+
+type Json = Record<string, unknown>;
+
+const isObject = (value: unknown): value is Json => typeof value === 'object' && value !== null;
+const isString = (value: unknown): value is string => typeof value === 'string';
+const isNumber = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isFinite(value);
+
+// What a peer sends is checked as far as it's used: the fields playback and the UI read.
+function isSong(value: unknown): value is Song {
+  return (
+    isObject(value) &&
+    isString(value.id) &&
+    isString(value.title) &&
+    isString(value.artistName) &&
+    isString(value.streamUrl) &&
+    isString(value.artworkUrl) &&
+    isNumber(value.duration)
+  );
+}
+
+const isSongs = (value: unknown): value is Song[] => Array.isArray(value) && value.every(isSong);
+
+function isSnapshot(value: unknown): value is PlaybackSnapshot {
+  return (
+    isObject(value) &&
+    (value.song === null || isSong(value.song)) &&
+    isNumber(value.positionMs) &&
+    isNumber(value.atMs) &&
+    typeof value.playing === 'boolean' &&
+    isNumber(value.seq)
+  );
+}
+
+function parse(line: string): Json | null {
+  try {
+    const value: unknown = JSON.parse(line);
+    return isObject(value) && isString(value.t) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+export function parseHostMessage(line: string): HostMessage | null {
+  const message = parse(line);
+  switch (message?.t) {
+    case 'welcome':
+      return isString(message.hostName) && isSnapshot(message.state) && isSongs(message.upcoming)
+        ? {
+            t: 'welcome',
+            hostName: message.hostName,
+            state: message.state,
+            upcoming: message.upcoming,
+          }
+        : null;
+    case 'pending':
+      return { t: 'pending' };
+    case 'state':
+      return isSnapshot(message.state) ? { t: 'state', state: message.state } : null;
+    case 'queue':
+      return isSongs(message.upcoming) ? { t: 'queue', upcoming: message.upcoming } : null;
+    case 'reaction':
+      return isString(message.from) && isString(message.emoji)
+        ? { t: 'reaction', from: message.from, emoji: message.emoji }
+        : null;
+    case 'ended':
+      return message.reason === 'host-ended' ||
+        message.reason === 'version' ||
+        message.reason === 'denied'
+        ? { t: 'ended', reason: message.reason }
+        : null;
+    case 'promote':
+      return { t: 'promote' };
+    case 'migrate':
+      return isString(message.host) &&
+        isNumber(message.port) &&
+        isString(message.token) &&
+        isString(message.hostName)
+        ? {
+            t: 'migrate',
+            host: message.host,
+            port: message.port,
+            token: message.token,
+            hostName: message.hostName,
+          }
+        : null;
+    default:
+      return null;
+  }
+}
+
+export function parseGuestMessage(line: string): GuestMessage | null {
+  const message = parse(line);
+  switch (message?.t) {
+    case 'hello':
+      return isNumber(message.v) && isString(message.deviceId) && isString(message.name)
+        ? {
+            t: 'hello',
+            v: message.v,
+            deviceId: message.deviceId,
+            name: message.name.slice(0, 40),
+            token: isString(message.token) ? message.token : undefined,
+          }
+        : null;
+    case 'request':
+      return isSong(message.song) ? { t: 'request', song: message.song } : null;
+    case 'reaction':
+      return isString(message.emoji) ? { t: 'reaction', emoji: message.emoji.slice(0, 8) } : null;
+    case 'status':
+      return (message.driftMs === null || isNumber(message.driftMs)) &&
+        typeof message.buffering === 'boolean'
+        ? { t: 'status', driftMs: message.driftMs, buffering: message.buffering }
+        : null;
+    case 'promoted':
+      return isNumber(message.port) && isString(message.token)
+        ? { t: 'promoted', port: message.port, token: message.token }
+        : null;
+    default:
+      return null;
+  }
+}

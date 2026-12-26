@@ -10,6 +10,7 @@ import { Toast } from '@/components/Toast';
 import { UpdateAvailableSheet } from '@/components/UpdateAvailableSheet';
 import { UpdateToast } from '@/components/UpdateToast';
 import { useDownloadsBridge } from '@/hooks/useDownloads';
+import { useListenTogetherBridge } from '@/hooks/useListenTogether';
 import { useOtaUpdates } from '@/hooks/useOtaUpdates';
 import { useFinishLaunchAnimation } from '@/modules/launch-animation/launchAnimation';
 import { usePlayerBridge } from '@/hooks/usePlayer';
@@ -41,6 +42,7 @@ export default function RootLayout() {
   usePlayerBridge();
   useDownloadsBridge();
   useOtaUpdates();
+  useListenTogetherBridge();
   const [fontsLoaded, fontError] = useFonts(fontAssets);
   const ready = fontsLoaded || fontError != null;
 
@@ -79,6 +81,7 @@ export default function RootLayout() {
             <Stack.Screen name="settings/index" options={{ ...OPAQUE_HEADER, title: 'Settings' }} />
             <Stack.Screen name="settings/playback" options={OPAQUE_HEADER} />
             <Stack.Screen name="settings/about" options={OPAQUE_HEADER} />
+            <Stack.Screen name="join" options={{ animation: 'none' }} />
           </Stack>
           {/* Mini player and full player as one morphing surface above every screen. */}
           <NowPlaying />

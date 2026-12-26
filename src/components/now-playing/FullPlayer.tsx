@@ -5,16 +5,18 @@ import Animated, { FadeIn, type SharedValue, useAnimatedStyle } from 'react-nati
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AddToPlaylistSheet } from '@/components/AddToPlaylistSheet';
+import { ListenTogetherSheet } from '@/components/listen-together/ListenTogetherSheet';
 import { ThemedButton } from '@/components/native/button/ThemedButton';
 import { ThemedIconButton } from '@/components/native/button/ThemedIconButton';
 import { BusyIndicator } from '@/components/native/progress/BusyIndicator';
 import { SeekSlider } from '@/components/native/slider/SeekSlider';
 import { SongActionSheet } from '@/components/SongActionSheet';
 import { useLikedSongs } from '@/hooks/useLikedSongs';
-import { usePlaybackProgress, usePlayer } from '@/hooks/usePlayer';
+import { followingHost, usePlaybackProgress, usePlayer } from '@/hooks/usePlayer';
 import { PerfProfiler } from '@/perf/perfHarness';
 import { setRepeat as setRepeatService, shuffleUpcoming, useQueue } from '@/services/player';
-import { usePlayerStore, useSettingsStore } from '@/store';
+import { listenTogetherAvailable } from '@/services/listen-together';
+import { usePlayerStore, useSessionStore, useSettingsStore } from '@/store';
 import {
   colors,
   motion,
@@ -150,6 +152,8 @@ export function FullPlayer({
 
   const [sheetSong, setSheetSong] = useState<Song | null>(null);
   const [addToPlaylistSong, setAddToPlaylistSong] = useState<Song | null>(null);
+  const [togetherOpen, setTogetherOpen] = useState(false);
+  const inSession = useSessionStore((s) => s.role !== 'idle');
 
   const liked = currentSong ? isLiked(currentSong.id) : false;
   const artSize = fullArtworkSize(width);
@@ -160,12 +164,14 @@ export function FullPlayer({
   }));
 
   const handleRepeat = async () => {
+    if (followingHost()) return;
     const nextMode = REPEAT_CYCLE[(REPEAT_CYCLE.indexOf(repeat) + 1) % REPEAT_CYCLE.length];
     setRepeatStore(nextMode);
     await setRepeatService(nextMode);
   };
 
   const handleShuffle = () => {
+    if (followingHost()) return;
     const enabling = !shuffle;
     toggleShuffle();
     if (enabling) void shuffleUpcoming();
@@ -300,6 +306,16 @@ export function FullPlayer({
           selected={panel === 'lyrics'}
           size="compact"
         />
+        {listenTogetherAvailable && (
+          <ThemedButton
+            label="Together"
+            icon="listenTogether"
+            onPress={() => setTogetherOpen(true)}
+            variant="pill"
+            selected={inSession}
+            size="compact"
+          />
+        )}
         <ThemedButton
           label={upNext ? `Up next · ${upNext}` : 'Your queue'}
           icon="queue"
@@ -316,6 +332,7 @@ export function FullPlayer({
         onClose={() => setSheetSong(null)}
         onAddToPlaylist={() => setAddToPlaylistSong(sheetSong)}
       />
+      <ListenTogetherSheet visible={togetherOpen} onClose={() => setTogetherOpen(false)} />
       <AddToPlaylistSheet
         songs={addToPlaylistSong && [addToPlaylistSong]}
         onClose={() => setAddToPlaylistSong(null)}

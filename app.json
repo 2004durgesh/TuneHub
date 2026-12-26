@@ -9,7 +9,11 @@
     "ios": {
       "icon": "./assets/expo.icon",
       "bundleIdentifier": "com.anonymous.tunehub",
-      "buildNumber": "5"
+      "buildNumber": "5",
+      "infoPlist": {
+        "NSLocalNetworkUsageDescription": "TuneHub finds other phones running TuneHub on your Wi-Fi so you can listen together.",
+        "NSBonjourServices": ["_tunehub._tcp"]
+      }
     },
     "android": {
       "adaptiveIcon": {

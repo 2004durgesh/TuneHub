@@ -16,8 +16,12 @@ export {
   replaceUpcoming,
   getUpNextSong,
   restoreNowPlaying,
+  loadSessionQueue,
+  getPositionSample,
+  getUpcomingSongs,
+  skipToSong,
 } from './nitroPlayer';
-export type { RestoredPlayback } from './nitroPlayer';
+export type { RestoredPlayback, PositionSample } from './nitroPlayer';
 
 export { setEqualizerEnabled, applyEqualizerPreset, getEqualizerPresets } from './equalizer';
 
@@ -35,6 +39,6 @@ export {
 export { songToTrack, trackToSong } from './trackAdapter';
 
 export { subscribePlayback } from './events';
-export type { PlaybackHandlers } from './events';
+export type { PlaybackHandlers, StateChangeReason } from './events';
 
 export { useQueue } from './queue';

@@ -35,6 +35,7 @@ lazy `require`s or web fallbacks.
 - Zustand stores in `src/store/`: `playerStore`, `musicStore` (search history only),
   `settingsStore`, `downloadStore`, `otaStore`. Don't mix concerns. Remote music data lives in
   TanStack Query, never in a store (see Remote data).
+- UI code NEVER imports the Listen Together module (only `src/services/listen-together/`).
 - UI code NEVER imports `expo-file-system` (only `src/services/downloads/`) or
   `react-native-nitro-ota` / `expo-application` (only `src/services/ota/`).
 - Stores are pure state; screens/hooks call services then feed results into stores via setters. Stores don't call services.
@@ -312,6 +313,38 @@ buttons in the player and mini bar, plus rgba overlays (`glass`, `panelGlass`, `
   track and play/pause change, so screens that only start playback import `playSongs`, and rows
   that highlight the current song use `useCurrentSongId()`.
 - Requires a dev build (`npx expo run:ios` / `run:android`). Won't play in Expo Go or web.
+
+## Listen Together (synced playback, serverless)
+
+- Phones on the same Wi-Fi play in sync, no server. The host's player is the source of truth;
+  guests follow it, request songs (the song menu shows Request instead of Play Now / Next /
+  Queue) and send reactions. Guests can't use transport controls: `followingHost()`
+  (`src/hooks/usePlayer.ts`) blocks them with a toast. Opened from the full player's Together
+  pill (`src/components/listen-together/ListenTogetherSheet.tsx`); joins also come from
+  `tunehub://join?h=&p=&t=&n=` (`src/app/join.tsx`, built by `inviteLink`).
+- Native transport (`src/modules/listen-together/`, inline module): TCP with newline-delimited
+  JSON, Bonjour/NSD `_tunehub._tcp` (TXT: v, id, name, role, n, a, p), and clock sync done
+  natively (`#ping` / `#pong` lines answered on the socket thread; the guest keeps the lowest
+  round-trip of the last 8 and reports `onClock`). `startServer()` is idempotent and is the truth
+  for the port; JS never caches it. `kick` / `stopServer` close after queued writes flush, so a
+  parting `ended` still arrives. iOS needs `NSLocalNetworkUsageDescription` + `NSBonjourServices`
+  (`app.json` `ios.infoPlist`).
+- Only `src/services/listen-together/` imports the module: `protocol.ts` (messages, validation),
+  `host.ts` (state on every change + 2 s heartbeat, admission, requests), `guest.ts` (follows
+  snapshots: seeks past 250 ms, else nudges speed 1% per 10 ms up to 3% until within 15 ms,
+  learns how far ahead to seek; mirrors the host's queue so the next track is preloaded; ends
+  as `unreachable` without an answer in 6 s), `presence.ts`, `invite.ts`. It reports through
+  `subscribeSession` events; `useListenTogetherBridge` (root layout) feeds `sessionStore`, shows
+  the toasts, syncs settings (`syncOffsetMs`, `deviceName`, `visibleNearby`,
+  `autoAcceptRequests`) and, on start, clears native state a reload or OTA restart left behind.
+- `subscribePlayback` (`src/services/player/events.ts`) fans nitro's events out to every
+  subscriber (the player bridge, the host); each nitro registration adds a native listener that
+  can't be removed, so register once there.
+- Testing on one Mac: two iOS simulators share the Mac's network (Bonjour works). The Android
+  emulator is behind NAT: it reaches an iOS host at `10.0.2.2:<port>` (not the Mac's LAN IP —
+  its NAT fakes the handshake and drops the data), and an Android host is reached with
+  `adb forward tcp:<port> tcp:<port>` plus `h=127.0.0.1`. Fast Refresh of these services resets
+  their module state mid-session; reload both apps before judging a session.
 
 ## Downloads (offline songs)
 

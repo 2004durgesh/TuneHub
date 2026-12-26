@@ -1,0 +1,134 @@
+import Foundation
+import Network
+
+/// The host's side of a session: one listener, a LineConnection per guest, and the Bonjour advertisement
+/// (`_tunehub._tcp`), which on iOS belongs to the listener. It answers clock pings itself and hands every other line
+/// to JS (`emit`). Everything it holds is touched only on its serial queue.
+final class SessionServer {
+  static let serviceType = "_tunehub._tcp"
+  private let queue = DispatchQueue(label: "tunehub.listen-together.server")
+  private let emit: ListenTogetherEmit
+  private var listener: NWListener?
+  // Starts asked for while the listener gets ready: they all get its port
+  private var starting: [CheckedContinuation<Int, Error>] = []
+  private var peers: [String: LineConnection] = [:]
+
+  init(emit: @escaping ListenTogetherEmit) {
+    self.emit = emit
+  }
+
+  /// Starts listening on a free port, or keeps the current one; returns the port
+  func start() async throws -> Int {
+    try await withCheckedThrowingContinuation { continuation in
+      queue.async { self.listen(continuation) }
+    }
+  }
+
+  func stop() {
+    queue.async {
+      self.listener?.cancel()
+      self.listener = nil
+      self.finishStarting(.failure(CancellationError()))
+      self.peers.values.forEach { $0.closeAfterSending() }
+    }
+  }
+
+  /// Advertises the listener, replacing its TXT record if it already is
+  func advertise(name: String, txt: [String: String]) {
+    queue.async {
+      self.listener?.service = NWListener.Service(name: name, type: Self.serviceType, txtRecord: NWTXTRecord(txt))
+    }
+  }
+
+  func stopAdvertising() {
+    queue.async { self.listener?.service = nil }
+  }
+
+  func send(to peerId: String, _ line: String) {
+    queue.async { self.peers[peerId]?.send(line) }
+  }
+
+  func broadcast(_ line: String) {
+    queue.async { self.peers.values.forEach { $0.send(line) } }
+  }
+
+  func kick(_ peerId: String) {
+    queue.async { self.peers[peerId]?.closeAfterSending() }
+  }
+
+  private func listen(_ continuation: CheckedContinuation<Int, Error>) {
+    if let listener {
+      if listener.state == .ready, let port = listener.port {
+        continuation.resume(returning: Int(port.rawValue))
+      } else {
+        starting.append(continuation)
+      }
+      return
+    }
+    let created: NWListener
+    do {
+      created = try NWListener(using: SessionParameters.tcp(), on: .any)
+    } catch {
+      continuation.resume(throwing: error)
+      return
+    }
+    starting.append(continuation)
+    created.stateUpdateHandler = { [weak self, weak created] state in
+      guard let self, let created else {
+        return
+      }
+      switch state {
+      case .ready:
+        finishStarting(.success(Int(created.port?.rawValue ?? 0)))
+      case let .failed(error):
+        finishStarting(.failure(error))
+        discard(created)
+      default:
+        break
+      }
+    }
+    created.newConnectionHandler = { [weak self] connection in self?.accept(connection) }
+    listener = created
+    created.start(queue: queue)
+  }
+
+  private func finishStarting(_ result: Result<Int, Error>) {
+    let waiting = starting
+    starting = []
+    waiting.forEach { $0.resume(with: result) }
+  }
+
+  private func discard(_ failed: NWListener) {
+    failed.cancel()
+    if listener === failed {
+      listener = nil
+    }
+  }
+
+  private func accept(_ accepted: NWConnection) {
+    let peerId = UUID().uuidString
+    let connection = LineConnection(connection: accepted, queue: queue)
+    connection.onLine = { [weak self, weak connection] line, receivedAt in
+      guard let self, let connection else {
+        return
+      }
+      handle(line, receivedAt: receivedAt, from: peerId, on: connection)
+    }
+    connection.onClosed = { [weak self] in
+      self?.peers[peerId] = nil
+      self?.emit(ListenTogetherEvent.peerLeft, ["peerId": peerId])
+    }
+    peers[peerId] = connection
+    emit(ListenTogetherEvent.peerJoined, ["peerId": peerId, "address": connection.address])
+    connection.start()
+  }
+
+  private func handle(_ line: String, receivedAt: Double, from peerId: String, on connection: LineConnection) {
+    if line.hasPrefix(ClockLines.ping) {
+      let sentAt = line.dropFirst(ClockLines.ping.count)
+      connection.send("\(ClockLines.pong)\(sentAt) \(receivedAt) \(MonotonicClock.nowMs())")
+      return
+    }
+    emit(ListenTogetherEvent.message, ["peerId": peerId, "line": line])
+  }
+}

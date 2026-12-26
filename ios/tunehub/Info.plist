@@ -45,6 +45,12 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_tunehub._tcp</string>
+	</array>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>TuneHub finds other phones running TuneHub on your Wi-Fi so you can listen together.</string>
 	<key>NSUserActivityTypes</key>
 	<array>
 		<string>$(PRODUCT_BUNDLE_IDENTIFIER).expo.index_route</string>

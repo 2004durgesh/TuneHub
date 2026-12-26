@@ -1,0 +1,51 @@
+import type { Song } from './song';
+
+/** Why a session ended for this device */
+export type SessionEndReason = 'host-ended' | 'version' | 'denied' | 'lost' | 'unreachable';
+
+/** A TuneHub device found on the local network */
+export type NearbyDevice = {
+  /** The advertised service's name, unique on the network */
+  id: string;
+  deviceId: string;
+  name: string;
+  role: 'idle' | 'host';
+  listeners: number;
+  address: string | null;
+  port: number | null;
+  /** Speaks this app's session protocol */
+  compatible: boolean;
+};
+
+/** A guest, as its host sees it */
+export type SessionPeer = {
+  peerId: string;
+  deviceId: string;
+  name: string;
+  status: 'pending' | 'listening';
+  /** How far its playback is from the host's (+ ahead), when known */
+  driftMs: number | null;
+  buffering: boolean;
+};
+
+export type SongRequest = { id: string; song: Song; from: string };
+
+/** Everything a guest needs to join: the host's address, its port and the session's token */
+export type SessionInvite = { address: string; port: number; token: string; hostName: string };
+
+/** What the session service reports, for the session store and the toasts */
+export type SessionEvent =
+  | { type: 'hosting'; invite: SessionInvite | null }
+  | { type: 'joining'; hostName: string | null }
+  | { type: 'pending'; hostName: string | null }
+  | { type: 'joined'; hostName: string }
+  | { type: 'left' }
+  | { type: 'ended'; reason: SessionEndReason; hostName: string | null }
+  | { type: 'peer'; peer: SessionPeer }
+  | { type: 'peerLeft'; peerId: string }
+  | { type: 'request'; request: SongRequest; accepted: boolean }
+  | { type: 'requestDone'; id: string }
+  | { type: 'reaction'; from: string; emoji: string }
+  | { type: 'nearby'; device: NearbyDevice }
+  | { type: 'nearbyLost'; id: string }
+  | { type: 'sync'; driftMs: number | null };

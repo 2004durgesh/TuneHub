@@ -9,3 +9,11 @@ export type {
   DownloadCollectionInfo,
   DownloadStatus,
 } from './download';
+export type {
+  NearbyDevice,
+  SessionEndReason,
+  SessionEvent,
+  SessionInvite,
+  SessionPeer,
+  SongRequest,
+} from './listenTogether';
