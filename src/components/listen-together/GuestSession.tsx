@@ -3,7 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { Artwork } from '@/components/Artwork';
 import { ThemedButton } from '@/components/native/button/ThemedButton';
-import { leaveSession } from '@/services/listen-together';
+import { leaveSession, ownerName, playHereInstead } from '@/services/listen-together';
 import { usePlayerStore, useSessionStore, useSettingsStore } from '@/store';
 import { colors, fonts, radii, spacing, tabularNums, typography } from '@/theme';
 
@@ -22,9 +22,10 @@ const othersLabel = (listeners: number) => {
   return others <= 0 ? 'Just you here' : others === 1 ? '1 other here' : `${others} others here`;
 };
 
-/** Following a host: what's playing and how in sync, the delay offset, reactions, leave */
+/** Following a host: what's playing and how in sync, the delay offset, reactions, take over, leave */
 export function GuestSession() {
-  const host = useSessionStore((s) => s.hostName) ?? 'the host';
+  const hostDevice = useSessionStore((s) => s.hostName);
+  const host = hostDevice ? ownerName(hostDevice) : 'the host';
   const drift = useSessionStore((s) => s.driftMs);
   const listeners = useSessionStore((s) => s.listeners);
   const song = usePlayerStore((s) => s.currentSong);
@@ -39,7 +40,9 @@ export function GuestSession() {
           <Text style={sessionStyles.title} numberOfLines={1}>
             Listening with {host}
           </Text>
-          <Text style={[sessionStyles.subtitle, styles.noGap]}>{othersLabel(listeners)}</Text>
+          <Text style={[sessionStyles.subtitle, styles.noGap]} numberOfLines={1}>
+            {hostDevice ? `${hostDevice} · ${othersLabel(listeners)}` : othersLabel(listeners)}
+          </Text>
         </View>
       </View>
 
@@ -73,7 +76,6 @@ export function GuestSession() {
             onValueChange={(value) => setOffset(Math.round(value / 10) * 10)}
             min={-MAX_OFFSET_MS}
             max={MAX_OFFSET_MS}
-            step={10}
           />
         </Host>
         <View style={styles.scale}>
@@ -86,11 +88,20 @@ export function GuestSession() {
       <Text style={sessionStyles.sectionLabel}>React</Text>
       <ReactionBar />
 
-      <View style={sessionStyles.actions}>
+      <View style={[sessionStyles.row, styles.buttons]}>
+        <View style={styles.playHere}>
+          <ThemedButton
+            label="Play here instead"
+            icon="playHere"
+            variant="tonal"
+            fill
+            onPress={() => void playHereInstead()}
+          />
+        </View>
         <ThemedButton
           label="Leave"
+          icon="leave"
           variant="destructive"
-          fill
           onPress={() => void leaveSession()}
         />
       </View>
@@ -146,5 +157,11 @@ const styles = StyleSheet.create({
   scaleText: {
     ...typography.caption,
     color: colors.textTertiary,
+  },
+  buttons: {
+    marginTop: spacing.lg,
+  },
+  playHere: {
+    flex: 1,
   },
 });

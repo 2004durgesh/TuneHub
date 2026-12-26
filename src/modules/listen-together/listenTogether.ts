@@ -19,6 +19,8 @@ type ListenTogetherEvents = {
   onDisconnected: (event: { reason: 'lost' }) => void;
   /** The guest's best estimate of the host's clock: add `offsetMs` to `now()` for the host's */
   onClock: (event: { offsetMs: number; roundTripMs: number }) => void;
+  /** A song file coming from the host, in bytes */
+  onFileProgress: (event: { songId: string; received: number; total: number }) => void;
 };
 
 type ListenTogetherModule = EventEmitter<ListenTogetherEvents> & {
@@ -38,6 +40,16 @@ type ListenTogetherModule = EventEmitter<ListenTogetherEvents> & {
   connect: (host: string, port: number) => Promise<void>;
   sendToHost: (line: string) => void;
   disconnect: () => Promise<void>;
+  /**
+   * Serves `<songId>.m4a` from the directory at `directoryUri` (and the songs this device fetched) to holders of
+   * `key`, for the offline party; starts or keeps the file server and returns its port.
+   */
+  serveFiles: (directoryUri: string, key: string) => Promise<number>;
+  stopServingFiles: () => Promise<void>;
+  /** Fetches a song file from the host's file server: its `file://` URI, or null when the host hasn't got it */
+  fetchFile: (host: string, port: number, key: string, songId: string) => Promise<string | null>;
+  /** Cancels fetches under way and deletes the fetched files but those of `keep` (song ids) */
+  clearFetchedFiles: (keep: string[]) => Promise<void>;
   /**
    * Scans a QR code with the platform's scanner (Google's on Android, VisionKit on iOS, with a card in
    * `colors`): its text, `#type-code` for "Type a code instead" (iOS), or null when closed. Rejects

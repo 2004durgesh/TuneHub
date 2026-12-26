@@ -8,12 +8,11 @@ import type { IconName } from '@/components/app-icon';
 import { SheetModal } from '@/components/native/sheet/SheetModal';
 import { downloadSong, removeDownload, useDownload } from '@/hooks/useDownloads';
 import { useLikedSongs } from '@/hooks/useLikedSongs';
-import { useIsSessionGuest } from '@/hooks/useListenTogether';
+import { useHostOwner, useIsSessionGuest } from '@/hooks/useListenTogether';
 import { playSongs, useCurrentSongId } from '@/hooks/usePlayer';
 import { requestSong } from '@/services/listen-together';
 import { addToUpNext, playNext } from '@/services/player';
 import { showToast } from '@/components/Toast';
-import { useSessionStore } from '@/store';
 import { colors, radii, spacing, typography } from '@/theme';
 
 type Props = {
@@ -70,7 +69,7 @@ export function SongActionSheet({ song, onClose, onAddToPlaylist }: Props) {
   const canQueue = song != null && currentSongId != null && currentSongId !== song.id;
   // A Listen Together guest asks the host instead
   const isGuest = useIsSessionGuest();
-  const host = useSessionStore((s) => s.hostName) ?? 'The host';
+  const host = useHostOwner() ?? 'The host';
 
   function handlePlayNow() {
     if (song == null) return;

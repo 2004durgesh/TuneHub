@@ -20,7 +20,9 @@ export {
   getPositionSample,
   getUpcomingSongs,
   skipToSong,
+  getNowPlayingSongIds,
 } from './nitroPlayer';
+export { setSessionFile, forgetSessionFiles, sessionFileUri } from './sessionFiles';
 export type { RestoredPlayback, PositionSample } from './nitroPlayer';
 
 export { setEqualizerEnabled, applyEqualizerPreset, getEqualizerPresets } from './equalizer';

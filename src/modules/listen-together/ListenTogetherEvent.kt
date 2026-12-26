@@ -9,4 +9,5 @@ internal object ListenTogetherEvent {
   const val MESSAGE = "onMessage"
   const val DISCONNECTED = "onDisconnected"
   const val CLOCK = "onClock"
+  const val FILE_PROGRESS = "onFileProgress"
 }

@@ -4,12 +4,13 @@ import { colors, fonts, radii, spacing, typography } from '@/theme';
 
 /** The Listen Together sheet's look (the design canvas's LTSheet boards) */
 export const sessionStyles = StyleSheet.create({
+  // The sheet itself insets its content 16 (SheetModal on Android, SwiftUI's margins on iOS): 20 in all
   sheet: {
-    paddingHorizontal: spacing.ml,
+    paddingHorizontal: spacing.xxs,
     paddingTop: spacing.xs,
   },
   pinned: {
-    paddingHorizontal: spacing.ml,
+    paddingHorizontal: spacing.xxs,
     paddingTop: spacing.xs,
     paddingBottom: spacing.xxs,
   },

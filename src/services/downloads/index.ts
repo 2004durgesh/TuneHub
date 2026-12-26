@@ -1,5 +1,6 @@
 export {
   localSongUri,
+  downloadsDirectoryUri,
   enqueueDownload,
   cancelDownload,
   deleteSongFile,

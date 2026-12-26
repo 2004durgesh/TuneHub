@@ -92,6 +92,12 @@ export function ListenTogetherSheet({ visible, onClose }: Props) {
       setOpening((count) => count + 1);
     }
   }
+  // Leaving (or taking the session over) changes it while the sheet is open
+  const [recentRole, setRecentRole] = useState(role);
+  if (role !== recentRole) {
+    setRecentRole(role);
+    setRecent(getRecentSession());
+  }
 
   // Back to the main view once closed: changing what the sheet shows as it opens left iOS sizing
   // it from the half-swapped content (a collapsed sheet, just its handle)

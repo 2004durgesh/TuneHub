@@ -3,10 +3,14 @@ package com.anonymous.tunehub.modules
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.net.Uri
 import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.functions.Coroutine
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Listen Together's transport: a session server for the host, a client for a guest, DNS-SD to find each other, and
@@ -22,6 +26,9 @@ class ListenTogetherModule : Module() {
   private val browser by browserHolder
   private val hotspotHolder = lazy { LocalHotspot(context()) }
   private val hotspot by hotspotHolder
+  private val files = FileServer()
+  private val fetcherHolder = lazy { FileFetcher(File(context().cacheDir, "listen-together"), emit) }
+  private val fetcher by fetcherHolder
 
   override fun definition() = ModuleDefinition {
     Name("ListenTogetherModule")
@@ -34,6 +41,7 @@ class ListenTogetherModule : Module() {
       ListenTogetherEvent.MESSAGE,
       ListenTogetherEvent.DISCONNECTED,
       ListenTogetherEvent.CLOCK,
+      ListenTogetherEvent.FILE_PROGRESS,
     )
 
     Function("now") { MonotonicClock.nowMs() }
@@ -67,6 +75,19 @@ class ListenTogetherModule : Module() {
 
     AsyncFunction("disconnect") { client.disconnect() }
 
+    // The host's downloads, and what it fetched itself as a guest before taking over
+    AsyncFunction("serveFiles") { directoryUri: String, key: String ->
+      files.start(listOf(fileAt(directoryUri), fetcher.directory), key)
+    }
+
+    AsyncFunction("stopServingFiles") { files.stop() }
+
+    AsyncFunction("fetchFile") Coroutine { host: String, port: Int, key: String, songId: String ->
+      withContext(Dispatchers.IO) { fetcher.fetch(host, port, key, songId) }?.let { Uri.fromFile(it).toString() }
+    }
+
+    AsyncFunction("clearFetchedFiles") { keep: List<String> -> fetcher.clear(keep.toSet()) }
+
     // Google's scanner draws its own screen; the colours are for iOS's
     AsyncFunction("scanCode") Coroutine { _: Map<String, String> ->
       QrScanner.scan(requireNotNull(appContext.currentActivity) { "No activity to scan from" })
@@ -87,12 +108,16 @@ class ListenTogetherModule : Module() {
     OnDestroy {
       client.disconnect()
       server.stop()
+      files.stop()
       // Only what was used: creating them needs the React context, which may be gone by now
       if (advertiserHolder.isInitialized()) advertiser.stop()
       if (browserHolder.isInitialized()) browser.stop()
       if (hotspotHolder.isInitialized()) hotspot.stop()
+      if (fetcherHolder.isInitialized()) fetcher.cancelAll()
     }
   }
+
+  private fun fileAt(uri: String) = File(requireNotNull(Uri.parse(uri).path) { "Not a file: $uri" })
 
   private fun context(): Context = requireNotNull(appContext.reactContext) { "No React context" }.applicationContext
 }

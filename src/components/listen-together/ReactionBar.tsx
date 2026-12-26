@@ -1,9 +1,13 @@
-import { StyleSheet, View } from 'react-native';
-
-import { ThemedButton } from '@/components/native/button/ThemedButton';
+import { ActionChips } from '@/components/native/chip/ActionChips';
 import { sendReaction } from '@/services/listen-together';
 
-const REACTIONS = ['🔥', '❤️', '🙌', '😂', '🕺', '🎶'];
+const REACTIONS = ['🔥', '❤️', '🙌', '😂', '🕺', '🎶'].map((emoji) => ({
+  value: emoji,
+  label: emoji,
+}));
+const EMOJI_SIZE = 20;
+/** The row's height: a Material chip's (iOS's capsules match) */
+export const REACTION_BAR_HEIGHT = 32;
 // One a second per device, so a held finger doesn't flood everyone's screen
 const COOLDOWN_MS = 1000;
 
@@ -16,26 +20,14 @@ function react(emoji: string) {
   sendReaction(emoji);
 }
 
-/** Emoji reactions, shown as a toast on every device in the session */
-export function ReactionBar() {
+/** Emoji reactions, shown as a toast on every device in the session; glass over the player's artwork */
+export function ReactionBar({ glass = false }: { glass?: boolean }) {
   return (
-    <View style={styles.bar}>
-      {REACTIONS.map((emoji) => (
-        <ThemedButton
-          key={emoji}
-          label={emoji}
-          variant="pill"
-          size="compact"
-          onPress={() => react(emoji)}
-        />
-      ))}
-    </View>
+    <ActionChips
+      options={REACTIONS}
+      onPress={react}
+      tone={glass ? 'glass' : 'surface'}
+      labelSize={EMOJI_SIZE}
+    />
   );
 }
-
-const styles = StyleSheet.create({
-  bar: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-  },
-});

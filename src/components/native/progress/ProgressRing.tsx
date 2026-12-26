@@ -10,8 +10,8 @@ import { StyleSheet, View } from 'react-native';
 import { colors } from '@/theme';
 
 export type ProgressRingProps = {
-  /** 0–1. */
-  progress: number;
+  /** 0–1; null spins, for a wait of unknown length (buffering). */
+  progress: number | null;
   size?: number;
   /** M3 Expressive wavy ring (Android); a plain bar on iOS either way. */
   wavy?: boolean;
@@ -20,7 +20,7 @@ export type ProgressRingProps = {
   children?: ReactNode;
 };
 
-/** Determinate progress: Compose ring. iOS has no native ring here, so it's a ProgressView bar. */
+/** Progress ring: Compose's. iOS: a SwiftUI capacity gauge (`.ios.tsx`). */
 export function ProgressRing({
   progress,
   size = 20,
@@ -35,7 +35,9 @@ export function ProgressRing({
       accessible
       accessibilityRole="progressbar"
       accessibilityLabel={accessibilityLabel}
-      accessibilityValue={{ min: 0, max: 100, now: Math.round(progress * 100) }}
+      accessibilityValue={
+        progress === null ? undefined : { min: 0, max: 100, now: Math.round(progress * 100) }
+      }
     >
       <Host style={StyleSheet.absoluteFill} colorScheme="dark">
         <Indicator

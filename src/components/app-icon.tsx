@@ -52,6 +52,8 @@ export const APP_ICONS = {
   lock: { ios: 'lock', android: 'lock', web: 'lock' },
   resetCode: { ios: 'arrow.triangle.2.circlepath', android: 'sync', web: 'sync' },
   copy: { ios: 'doc.on.doc', android: 'content_copy', web: 'content_copy' },
+  playHere: { ios: 'arrow.left.arrow.right', android: 'swap_horiz', web: 'swap_horiz' },
+  leave: { ios: 'rectangle.portrait.and.arrow.right', android: 'logout', web: 'logout' },
   album: { ios: 'square.stack', android: 'album', web: 'album' },
   artist: { ios: 'music.mic', android: 'mic', web: 'mic' },
   warning: { ios: 'exclamationmark.triangle.fill', android: 'warning', web: 'warning' },

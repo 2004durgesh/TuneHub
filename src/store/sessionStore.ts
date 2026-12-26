@@ -4,6 +4,7 @@ import type {
   SessionEndReason,
   SessionInvite,
   SessionPeer,
+  Song,
   SongRequest,
 } from '@/types';
 
@@ -25,6 +26,8 @@ type SessionState = {
   driftMs: number | null;
   /** As a guest: how many listen to the host, this device included */
   listeners: number;
+  /** As a guest: the song coming from the host's phone (the offline party), and how much has */
+  fetching: { song: Song; fraction: number } | null;
   ended: { reason: SessionEndReason; hostName: string | null } | null;
   /** On a local network (Wi-Fi or a hotspot) as the sheet last checked; null before it has */
   onLan: boolean | null;
@@ -45,6 +48,7 @@ type SessionStore = SessionState & {
   removeNearby: (id: string) => void;
   setDrift: (driftMs: number | null) => void;
   setListeners: (listeners: number) => void;
+  setFetching: (fetching: { song: Song; fraction: number } | null) => void;
   setEnded: (reason: SessionEndReason, hostName: string | null) => void;
   clearEnded: () => void;
   setOnLan: (onLan: boolean) => void;
@@ -60,6 +64,7 @@ const EMPTY_SESSION = {
   requests: [],
   driftMs: null,
   listeners: 0,
+  fetching: null,
 } as const satisfies Partial<SessionState>;
 
 export const useSessionStore = create<SessionStore>((set) => ({
@@ -94,6 +99,7 @@ export const useSessionStore = create<SessionStore>((set) => ({
   removeNearby: (id) => set((s) => ({ nearby: s.nearby.filter((d) => d.id !== id) })),
   setDrift: (driftMs) => set({ driftMs }),
   setListeners: (listeners) => set({ listeners }),
+  setFetching: (fetching) => set({ fetching }),
   setEnded: (reason, hostName) => set({ ...EMPTY_SESSION, ended: { reason, hostName } }),
   clearEnded: () => set({ ended: null }),
   setOnLan: (onLan) => set({ onLan }),

@@ -8,6 +8,7 @@ enum ListenTogetherError: LocalizedError {
   case scanUnavailable
   case cameraDenied
   case hotspotUnavailable
+  case notAFile(String)
 
   var errorDescription: String? {
     switch self {
@@ -23,6 +24,8 @@ enum ListenTogetherError: LocalizedError {
       return "TuneHub isn't allowed to use the camera"
     case .hotspotUnavailable:
       return "An app can't make a hotspot on iPhone"
+    case let .notAFile(uri):
+      return "Not a file: \(uri)"
     }
   }
 }

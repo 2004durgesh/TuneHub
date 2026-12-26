@@ -20,16 +20,23 @@ export type PlaybackSnapshot = {
 /** The reasons a host ends a guest's session (the others are the guest's own: lost, unreachable) */
 type EndReason = Extract<SessionEndReason, 'host-ended' | 'version' | 'denied'>;
 
+/** Where the host serves its song files (the offline party), for holders of `key` */
+export type FileAccess = { port: number; key: string };
+
 export type HostMessage =
-  | { t: 'welcome'; hostName: string; state: PlaybackSnapshot; upcoming: Song[] }
+  | {
+      t: 'welcome';
+      hostName: string;
+      state: PlaybackSnapshot;
+      upcoming: Song[];
+      files?: FileAccess;
+    }
   | { t: 'pending' }
   | { t: 'state'; state: PlaybackSnapshot }
   | { t: 'queue'; upcoming: Song[] }
   | { t: 'reaction'; from: string; emoji: string }
   | { t: 'ended'; reason: EndReason }
-  /** This guest becomes the host: it starts hosting and answers `promoted` */
-  | { t: 'promote' }
-  /** The session moved to a new host: join it with `token` */
+  /** A guest took the session over: join it, at `host`:`port` with `token` */
   | { t: 'migrate'; host: string; port: number; token: string; hostName: string }
   /** An idle device took over the playback a `handoff` moved to it */
   | { t: 'handoffDone' };
@@ -39,8 +46,11 @@ export type GuestMessage =
   | { t: 'request'; song: Song }
   | { t: 'reaction'; emoji: string }
   | { t: 'status'; driftMs: number | null; buffering: boolean }
-  /** A promoted guest now hosting, at `port` (its address is the one it connected from) */
-  | { t: 'promoted'; port: number; token: string }
+  /**
+   * "Play here instead": this guest plays on its own now and the host stops. When it hosts the
+   * others, they move to it at `port` (its address is the one it connected from) with `token`.
+   */
+  | { t: 'takeOver'; port?: number; token?: string }
   /** Move playback: an idle device plays `songs` from `positionMs` and the sender stops */
   | {
       t: 'handoff';
@@ -75,6 +85,10 @@ function isSong(value: unknown): value is Song {
 
 const isSongs = (value: unknown): value is Song[] => Array.isArray(value) && value.every(isSong);
 
+function isFileAccess(value: unknown): value is FileAccess {
+  return isObject(value) && isNumber(value.port) && isString(value.key);
+}
+
 function isSnapshot(value: unknown): value is PlaybackSnapshot {
   return (
     isObject(value) &&
@@ -106,6 +120,7 @@ export function parseHostMessage(line: string): HostMessage | null {
             hostName: message.hostName,
             state: message.state,
             upcoming: message.upcoming,
+            files: isFileAccess(message.files) ? message.files : undefined,
           }
         : null;
     case 'pending':
@@ -124,8 +139,6 @@ export function parseHostMessage(line: string): HostMessage | null {
         message.reason === 'denied'
         ? { t: 'ended', reason: message.reason }
         : null;
-    case 'promote':
-      return { t: 'promote' };
     case 'handoffDone':
       return { t: 'handoffDone' };
     case 'migrate':
@@ -168,10 +181,10 @@ export function parseGuestMessage(line: string): GuestMessage | null {
         typeof message.buffering === 'boolean'
         ? { t: 'status', driftMs: message.driftMs, buffering: message.buffering }
         : null;
-    case 'promoted':
+    case 'takeOver':
       return isNumber(message.port) && isString(message.token)
-        ? { t: 'promoted', port: message.port, token: message.token }
-        : null;
+        ? { t: 'takeOver', port: message.port, token: message.token }
+        : { t: 'takeOver' };
     case 'handoff':
       return isNumber(message.v) &&
         isString(message.from) &&

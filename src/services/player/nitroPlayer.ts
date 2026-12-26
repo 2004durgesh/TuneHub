@@ -1,5 +1,6 @@
 import { PlayerQueue, TrackPlayer } from 'react-native-nitro-player';
 import type { PlaybackState, RepeatMode, Song } from '@/types';
+import { sessionFileUri } from './sessionFiles';
 import { songToTrack, trackToSong } from './trackAdapter';
 
 // ---------------------------------------------------------------------------
@@ -111,9 +112,18 @@ async function loadQueue(songs: Song[], startIndex: number): Promise<string> {
     await PlayerQueue.deletePlaylist(prev.id);
   }
   nowPlayingId = await PlayerQueue.createPlaylist(NOW_PLAYING_NAME);
-  await PlayerQueue.addTracksToPlaylist(nowPlayingId, songs.map(songToTrack));
+  await PlayerQueue.addTracksToPlaylist(nowPlayingId, songs.map(queueTrack));
   await PlayerQueue.loadPlaylist(nowPlayingId, startIndex);
   return nowPlayingId;
+}
+
+// Only the now-playing queue plays a host's files: a saved playlist would outlive them.
+const queueTrack = (song: Song) => songToTrack(song, sessionFileUri(song.id));
+
+/** The songs in the now-playing queue */
+export function getNowPlayingSongIds(): string[] {
+  const playlist = PlayerQueue.getAllPlaylists().find((p) => p.name === NOW_PLAYING_NAME);
+  return playlist ? playlist.tracks.map((track) => track.id) : [];
 }
 
 /** A Listen Together guest following its host: `songs` from `startIndex`, at `position`. */
@@ -276,7 +286,7 @@ export async function replaceUpcoming(upcoming: Song[]): Promise<boolean> {
   if (!currentTrack) return false;
   const others = playlist.tracks.filter((t) => t.id !== currentTrack.id).map((t) => t.id);
   if (others.length > 0) await PlayerQueue.removeTracksFromPlaylist(playlistId, others);
-  const rest = upcoming.filter((song) => song.id !== currentTrack.id).map(songToTrack);
+  const rest = upcoming.filter((song) => song.id !== currentTrack.id).map(queueTrack);
   if (rest.length > 0) await PlayerQueue.addTracksToPlaylist(playlistId, rest);
   return true;
 }

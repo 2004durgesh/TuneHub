@@ -26,3 +26,8 @@ export function defaultDeviceName(): string {
   const { Model } = Platform.constants as { Model?: string };
   return Model || 'Android phone';
 }
+
+/** Who a device belongs to, for the copy: "Riya" from "Riya's iPhone"; other names stay whole */
+export function ownerName(deviceName: string): string {
+  return /^(.+?)['’]s\s/.exec(deviceName)?.[1] ?? deviceName;
+}

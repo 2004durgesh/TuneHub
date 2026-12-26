@@ -40,7 +40,8 @@ export type SessionEvent =
   | { type: 'hosting'; invite: SessionInvite | null }
   | { type: 'joining'; hostName: string | null; listeners?: number }
   | { type: 'pending'; hostName: string | null }
-  | { type: 'joined'; hostName: string }
+  /** In the session; `moved` when it followed a guest who took the session over */
+  | { type: 'joined'; hostName: string; moved?: boolean }
   | { type: 'left' }
   | { type: 'ended'; reason: SessionEndReason; hostName: string | null }
   | { type: 'peer'; peer: SessionPeer }
@@ -54,4 +55,12 @@ export type SessionEvent =
   /** As a guest: how many are listening to the host, this device included */
   | { type: 'listeners'; count: number }
   /** Another device moved its playback here */
-  | { type: 'handoff'; from: string; song: string };
+  | { type: 'handoff'; from: string; song: string }
+  /** As a guest: getting the host's copy of `song` (the offline party); null once it has it */
+  | { type: 'fetching'; song: Song | null; fraction: number }
+  /** As a guest: another guest took the session over and this device moves to it */
+  | { type: 'migrated'; hostName: string }
+  /** This guest took the session over ("Play here instead"), hosting the others or on its own */
+  | { type: 'tookOver'; hosting: boolean }
+  /** As the host: a guest took the session over, so playback stopped here */
+  | { type: 'takenOver'; by: string };

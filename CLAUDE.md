@@ -163,12 +163,15 @@ translucent Lyrics / Up next toggles, `selected`), regular 52 h or compact 44 h,
 `icon`, `shrinkToEnd` to take a row's leftover width and truncate; `ThemedIconButton`: plain / tonal / outlined / glass /
 accent / paper, circular — on iOS the SF Symbol gets a fixed frame of `size` minus SwiftUI's
 circle inset, so every symbol's circle is exactly `size`),
-`chip/` (`FilterChips`), `progress/` (`ProgressRing`, `LinearProgress`, `BusyIndicator` — Compose
-`LoadingIndicator` / SwiftUI spinner), `slider/` (`SeekSlider`), `list/` (`ThemedList`),
+`chip/` (`FilterChips`; `ActionChips`, one-tap chips spread across a row: Compose suggestion
+chips / SwiftUI capsules — the reactions), `progress/` (`ProgressRing` — Compose ring / SwiftUI
+capacity `Gauge` scaled to `size`, `progress: null` spins (iOS turns a quarter arc with a CSS
+animation); `LinearProgress`; `BusyIndicator` — Compose `LoadingIndicator` / SwiftUI spinner),
+`slider/` (`SeekSlider`), `list/` (`ThemedList`),
 `lazy-list/` (`LazyList`), `sheet/` (`SheetModal`), `text-input/` (`ThemedTextInput`), `icon/`
 (`useMaterialIconSource`: AppIcon names → image sources for Compose `Icon`, via expo-symbols'
-`unstable_getMaterialSymbolSourceAsync`). SwiftUI has no determinate ring or wavy slider through
-`@expo/ui`, so iOS keeps its native bar / flat slider there.
+`unstable_getMaterialSymbolSourceAsync`). SwiftUI has no wavy slider through `@expo/ui`, so iOS
+keeps its flat slider there.
 
 Metro picks `.ios.tsx` on iOS and the base file on Android. TypeScript checks against the
 base file (no `moduleSuffixes`), so the base file must exist and own the prop types; the
@@ -332,11 +335,31 @@ buttons in the player and mini bar, plus rgba overlays (`glass`, `panelGlass`, `
 - Only `src/services/listen-together/` imports the module: `protocol.ts` (messages, validation),
   `host.ts` (state on every change + 2 s heartbeat, admission, requests), `guest.ts` (follows
   snapshots: seeks past 250 ms, else nudges speed 1% per 10 ms up to 3% until within 15 ms,
-  learns how far ahead to seek; mirrors the host's queue so the next track is preloaded; ends
-  as `unreachable` without an answer in 6 s), `presence.ts`, `invite.ts`. It reports through
+  learns how far ahead to seek; mirrors the host's queue — on welcome, on every `queue`, and
+  after skipping to a queued song — then checks it: songs it queued before joining (nitro can't
+  clear its temporary queue) make it reload the host's queue at the same spot, so Up next is the
+  host's on every phone; ends as `unreachable` without an answer in 6 s), `presence.ts`,
+  `invite.ts`. It reports through
   `subscribeSession` events; `useListenTogetherBridge` (root layout) feeds `sessionStore`, shows
   the toasts, syncs settings (`syncOffsetMs`, `deviceName`, `visibleNearby`,
   `autoAcceptRequests`) and, on start, clears native state a reload or OTA restart left behind.
+- Offline party: the host serves its downloads (and files it fetched as a guest) on a second
+  port (`FileServer`: `GET <key> <songId>` → `OK <length>` + bytes, or `NO`; the key comes in
+  `welcome.files`). A guest without the song downloaded fetches the host's copy (`FileFetcher`
+  into `Caches/listen-together/<id>.m4a`, `.part` until whole) before loading it, showing
+  "Getting song from X's phone…" (`sessionStore.fetching`; the player shows that song, a bar in
+  place of the seek bar and a ring around play), and prefetches the next one, then re-mirrors the
+  queue so it plays the file. The host lacking it answers `NO` at once: the guest streams. Only
+  the now-playing queue plays these files (`sessionFiles.ts` → `songToTrack(song, localUri)`);
+  `clearFetchedFiles` keeps those the queue still holds (on join, leave and app start).
+- Play here instead (a guest): with others listening it starts hosting and sends `takeOver`
+  with its port and token; the host sends the others `migrate` (they reconnect without stopping
+  the music, re-learning the clock), then stops hosting and pauses. Alone, the guest just keeps
+  playing. Copy names the host by `ownerName` ("Riya" for "Riya's iPhone").
+- Android's NSD resolves a service's TXT record once, when found. From Android 14 `ServiceBrowser`
+  watches each service (`registerServiceInfoCallback`), so a host that ends or a new listener
+  count updates Nearby; before that it resolves every known service again each 15 s. The
+  emulator behind NAT doesn't hear the Mac's announcements, so test updates with its own service.
 - `subscribePlayback` (`src/services/player/events.ts`) fans nitro's events out to every
   subscriber (the player bridge, the host); each nitro registration adds a native listener that
   can't be removed, so register once there.

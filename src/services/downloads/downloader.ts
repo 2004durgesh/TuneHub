@@ -22,6 +22,9 @@ function deleteIfExists(file: File) {
   if (file.exists) file.delete();
 }
 
+/** Where downloaded songs live, `<songId>.m4a` each */
+export const downloadsDirectoryUri = () => DIR.uri;
+
 export function localSongUri(songId: string): string | null {
   const file = songFile(songId);
   return file.exists ? file.uri : null;

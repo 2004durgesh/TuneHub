@@ -9,6 +9,11 @@ final class ListenTogetherModule: Module {
   private lazy var server = SessionServer { [weak self] event, body in self?.sendEvent(event, body) }
   private lazy var client = SessionClient { [weak self] event, body in self?.sendEvent(event, body) }
   private lazy var browser = ServiceBrowser { [weak self] event, body in self?.sendEvent(event, body) }
+  private lazy var files = FileServer()
+  private lazy var fetcher = FileFetcher(
+    directory: FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+      .appendingPathComponent("listen-together", isDirectory: true)
+  ) { [weak self] event, body in self?.sendEvent(event, body) }
 
   func definition() -> ModuleDefinition {
     Events(
@@ -18,7 +23,8 @@ final class ListenTogetherModule: Module {
       ListenTogetherEvent.peerLeft,
       ListenTogetherEvent.message,
       ListenTogetherEvent.disconnected,
-      ListenTogetherEvent.clock
+      ListenTogetherEvent.clock,
+      ListenTogetherEvent.fileProgress
     )
 
     Function("now") { MonotonicClock.nowMs() }
@@ -57,6 +63,22 @@ final class ListenTogetherModule: Module {
 
     AsyncFunction("disconnect") { self.client.disconnect() }
 
+    // The host's downloads, and what it fetched itself as a guest before taking over
+    AsyncFunction("serveFiles") { (directoryUri: String, key: String) async throws -> Int in
+      guard let directory = URL(string: directoryUri), directory.isFileURL else {
+        throw ListenTogetherError.notAFile(directoryUri)
+      }
+      return try await self.files.start(directories: [directory, self.fetcher.directory], key: key)
+    }
+
+    AsyncFunction("stopServingFiles") { self.files.stop() }
+
+    AsyncFunction("fetchFile") { (host: String, port: Int, key: String, songId: String) async throws -> String? in
+      try await self.fetcher.fetch(host: host, port: port, key: key, songId: songId)?.absoluteString
+    }
+
+    AsyncFunction("clearFetchedFiles") { (keep: [String]) in self.fetcher.clear(keep: Set(keep)) }
+
     AsyncFunction("scanCode") { (colors: [String: String]) async throws -> String? in
       try await QrScanner.scan(colors: colors)
     }
@@ -76,6 +98,8 @@ final class ListenTogetherModule: Module {
       self.client.disconnect()
       self.server.stop()
       self.browser.stop()
+      self.files.stop()
+      self.fetcher.cancelAll()
     }
   }
 }

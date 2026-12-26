@@ -7,13 +7,15 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AddToPlaylistSheet } from '@/components/AddToPlaylistSheet';
 import { AppIcon } from '@/components/app-icon';
 import { ListenTogetherSheet } from '@/components/listen-together/ListenTogetherSheet';
-import { ReactionBar } from '@/components/listen-together/ReactionBar';
+import { REACTION_BAR_HEIGHT, ReactionBar } from '@/components/listen-together/ReactionBar';
 import { ThemedButton } from '@/components/native/button/ThemedButton';
 import { ThemedIconButton } from '@/components/native/button/ThemedIconButton';
-import { BusyIndicator } from '@/components/native/progress/BusyIndicator';
+import { LinearProgress } from '@/components/native/progress/LinearProgress';
+import { ProgressRing } from '@/components/native/progress/ProgressRing';
 import { SeekSlider } from '@/components/native/slider/SeekSlider';
 import { SongActionSheet } from '@/components/SongActionSheet';
 import { useLikedSongs } from '@/hooks/useLikedSongs';
+import { useFetchingSong, useHostOwner } from '@/hooks/useListenTogether';
 import { followingHost, usePlaybackProgress, usePlayer } from '@/hooks/usePlayer';
 import { PerfProfiler } from '@/perf/perfHarness';
 import { setRepeat as setRepeatService, shuffleUpcoming, useQueue } from '@/services/player';
@@ -35,6 +37,9 @@ import { QueuePanel } from './QueuePanel';
 
 const HEADER_HEIGHT = 48;
 const SIDE_PADDING = spacing.lg;
+const PLAY_SIZE = 80;
+// Between the play button and its ring (buffering, a song coming from the host)
+const RING_GAP = 10;
 
 export type Panel = 'lyrics' | 'queue' | null;
 
@@ -43,8 +48,12 @@ export type Panel = 'lyrics' | 'queue' | null;
 export function fullArtworkTop(insetTop: number): number {
   return insetTop + spacing.xs + HEADER_HEIGHT + spacing.lg;
 }
-export function fullArtworkSize(width: number): number {
-  return width - SIDE_PADDING * 2;
+// A guest's caption and reactions under the controls: the artwork gives up their height, so the
+// Lyrics / Up next row stays where it is
+const GUEST_ROWS = typography.metadata.lineHeight + spacing.sm + REACTION_BAR_HEIGHT;
+
+export function fullArtworkSize(width: number, guest = false): number {
+  return width - SIDE_PADDING * 2 - (guest ? spacing.sm + GUEST_ROWS : 0);
 }
 
 const REPEAT_CYCLE: RepeatMode[] = ['off', 'Playlist', 'track'];
@@ -81,8 +90,6 @@ function ProgressRow({
   const playbackState = usePlayerStore((s) => s.playbackState);
   const playbackError = usePlayerStore((s) => s.playbackError);
   const [scrub, setScrub] = useState<number | null>(null);
-  const buffering = useDelayed(playbackState === 'buffering', motion.spinner.showAfter);
-  const middle = buffering ? 'Buffering…' : playbackError ? 'Stopped' : null;
 
   return (
     <View style={styles.progress}>
@@ -95,14 +102,41 @@ function ProgressRow({
       />
       <View style={styles.times}>
         <Text style={[styles.time, { color: secondaryText }]}>{formatTime(scrub ?? position)}</Text>
-        {middle != null && (
-          <View style={styles.status}>
-            {buffering && <BusyIndicator size={16} color={secondaryText} />}
-            <Text style={[styles.time, { color: secondaryText }]}>{middle}</Text>
-          </View>
-        )}
+        {playbackError && <Text style={[styles.time, { color: secondaryText }]}>Stopped</Text>}
         <Text style={[styles.time, { color: secondaryText }]}>{formatTime(duration)}</Text>
       </View>
+    </View>
+  );
+}
+
+// A guest waiting for the host's copy of the song: how much has come, in place of the seek bar.
+function FetchRow({ owner, secondaryText }: { owner: string; secondaryText: string }) {
+  const fraction = useSessionStore((s) => s.fetching?.fraction ?? 0);
+  return (
+    <View style={styles.progress}>
+      <View style={styles.fetchBar}>
+        <LinearProgress progress={fraction} />
+      </View>
+      <View style={styles.times}>
+        <Text style={[styles.time, { color: secondaryText }]} numberOfLines={1}>
+          Getting song from {owner}’s phone…
+        </Text>
+        <Text style={[styles.time, { color: secondaryText }]}>{Math.round(fraction * 100)}%</Text>
+      </View>
+    </View>
+  );
+}
+
+// Around the play button: how much of the host's copy has come, or spinning while buffering
+// (after a moment, so a brief stall doesn't flash it).
+function PlayRing({ size }: { size: number }) {
+  const fetched = useSessionStore((s) => s.fetching?.fraction ?? null);
+  const playbackState = usePlayerStore((s) => s.playbackState);
+  const buffering = useDelayed(playbackState === 'buffering', motion.spinner.showAfter);
+  if (fetched === null && !buffering) return null;
+  return (
+    <View style={styles.playRing} pointerEvents="none">
+      <ProgressRing progress={fetched} size={size} />
     </View>
   );
 }
@@ -140,7 +174,16 @@ export function FullPlayer({
 }: Props) {
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { currentSong, isPlaying, togglePlayPause, next, previous, seek } = usePlayer();
+  const {
+    currentSong: playingSong,
+    isPlaying,
+    togglePlayPause,
+    next,
+    previous,
+    seek,
+  } = usePlayer();
+  const fetchingSong = useFetchingSong();
+  const currentSong = fetchingSong ?? playingSong;
   const { isLiked, toggleLike } = useLikedSongs();
   const artworkColors = usePlayerStore((s) => s.artworkColors);
   const dynamicAtmosphere = useSettingsStore((s) => s.dynamicAtmosphere);
@@ -156,10 +199,10 @@ export function FullPlayer({
   const [addToPlaylistSong, setAddToPlaylistSong] = useState<Song | null>(null);
   const [togetherOpen, setTogetherOpen] = useState(false);
   const inSession = useSessionStore((s) => s.role !== 'idle');
-  const guestOf = useSessionStore((s) => (s.role === 'guest' ? (s.hostName ?? 'The host') : null));
+  const guestOf = useHostOwner();
 
   const liked = currentSong ? isLiked(currentSong.id) : false;
-  const artSize = fullArtworkSize(width);
+  const artSize = fullArtworkSize(width, guestOf != null);
 
   const panelStyle = useAnimatedStyle(() => ({
     opacity: reveal.value,
@@ -302,29 +345,43 @@ export function FullPlayer({
         />
       </View>
 
-      <PerfProfiler id="ProgressRow">
-        <ProgressRow onSeek={seek} secondaryText={tones.secondaryText} />
-      </PerfProfiler>
+      {fetchingSong && guestOf ? (
+        <FetchRow owner={guestOf} secondaryText={tones.secondaryText} />
+      ) : (
+        <PerfProfiler id="ProgressRow">
+          <ProgressRow onSeek={seek} secondaryText={tones.secondaryText} />
+        </PerfProfiler>
+      )}
 
-      <View style={[styles.controls, guestOf != null && styles.following]}>
-        <ThemedIconButton icon="prev" label="Previous" onPress={previous} size={56} iconSize={30} />
-        <ThemedIconButton
-          icon={isPlaying ? 'pause' : 'play'}
-          label={isPlaying ? 'Pause' : 'Play'}
-          onPress={togglePlayPause}
-          variant="paper"
-          color={tones.mini}
-          size={80}
-          iconSize={34}
-        />
-        <ThemedIconButton icon="next" label="Next" onPress={next} size={56} iconSize={30} />
+      <View style={styles.controlsArea}>
+        <View style={[styles.controls, guestOf != null && styles.following]}>
+          <ThemedIconButton
+            icon="prev"
+            label="Previous"
+            onPress={previous}
+            size={56}
+            iconSize={30}
+          />
+          <ThemedIconButton
+            icon={isPlaying ? 'pause' : 'play'}
+            label={isPlaying ? 'Pause' : 'Play'}
+            onPress={togglePlayPause}
+            variant="paper"
+            color={tones.mini}
+            size={PLAY_SIZE}
+            iconSize={34}
+          />
+          <ThemedIconButton icon="next" label="Next" onPress={next} size={56} iconSize={30} />
+        </View>
+        {/* Over the controls, which a guest sees dimmed */}
+        <PlayRing size={PLAY_SIZE + RING_GAP * 2} />
       </View>
       {guestOf != null && (
         <View style={styles.guest}>
           <Text style={[styles.guestCaption, { color: tones.secondaryText }]}>
             {guestOf} controls playback · volume is yours
           </Text>
-          <ReactionBar />
+          <ReactionBar glass />
         </View>
       )}
 
@@ -390,6 +447,7 @@ const styles = StyleSheet.create({
     opacity: 0.45,
   },
   guest: {
+    height: GUEST_ROWS,
     gap: spacing.sm,
     marginTop: spacing.sm,
   },
@@ -457,21 +515,28 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     marginTop: spacing.xxs,
   },
-  status: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xxs,
-  },
   time: {
     ...typography.caption,
     ...tabularNums,
+  },
+  fetchBar: {
+    justifyContent: 'center',
+    minHeight: 32,
+  },
+  playRing: {
+    position: 'absolute',
+    top: -RING_GAP,
+    left: '50%',
+    marginLeft: -(PLAY_SIZE / 2 + RING_GAP),
+  },
+  controlsArea: {
+    marginTop: spacing.md,
   },
   controls: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: spacing.xl - spacing.xxs,
-    marginTop: spacing.md,
   },
   onDot: {
     position: 'absolute',

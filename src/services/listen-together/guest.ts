@@ -1,19 +1,32 @@
 import { listenTogether } from '@/modules/listen-together/listenTogether';
+import { localSongUri } from '@/services/downloads';
 import {
+  forgetSessionFiles,
+  getNowPlayingSongIds,
   getPositionSample,
+  getUpcomingSongs,
   loadSessionQueue,
   pause,
   play,
   replaceUpcoming,
   seek,
+  sessionFileUri,
+  setSessionFile,
   setSpeed,
   skipToSong,
 } from '@/services/player';
 import type { SessionEndReason, Song } from '@/types';
 import { sessionConfig } from './config';
 import { deviceId } from './identity';
-import { markSessionLeft, rememberSession } from './invite';
-import { encode, parseHostMessage, PROTOCOL_VERSION, type PlaybackSnapshot } from './protocol';
+import { forgetSession, markSessionLeft, rememberSession } from './invite';
+import {
+  encode,
+  parseHostMessage,
+  PROTOCOL_VERSION,
+  type FileAccess,
+  type HostMessage,
+  type PlaybackSnapshot,
+} from './protocol';
 import { emitSession } from './sessionEvents';
 
 const FOLLOW_MS = 1000;
@@ -43,6 +56,15 @@ let seeked = false;
 let lastStatusAt = 0;
 let answerTimer: ReturnType<typeof setTimeout> | null = null;
 let joined: { host: string; port: number; token?: string } | null = null;
+// The host's song files (the offline party), and those coming from it, by song id
+let files: (FileAccess & { host: string }) | null = null;
+const fetches = new Map<string, Promise<string | null>>();
+// The song the player waits for while it comes from the host
+let shownFetch: Song | null = null;
+// Moving to a guest who took the session over: the old host closing the connection isn't a loss
+let moving = false;
+// This device took the session over and waits for the old host to let go of the connection
+let handingOver: (() => void) | null = null;
 
 function native() {
   if (!listenTogether) throw new Error('Listen Together needs a newer app build');
@@ -69,12 +91,18 @@ export async function join(target: {
   seekLeadMs = 0;
   joined = { host: target.host, port: target.port, token: target.token };
   emitSession({ type: 'joining', hostName, listeners: target.listeners });
-  try {
-    await native().connect(target.host, target.port);
-  } catch {
+  void native().clearFetchedFiles(getNowPlayingSongIds());
+  if (!(await connect(target.host, target.port, target.token))) {
     active = false;
     emitSession({ type: 'ended', reason: 'unreachable', hostName });
-    return;
+  }
+}
+
+async function connect(host: string, port: number, token?: string): Promise<boolean> {
+  try {
+    await native().connect(host, port);
+  } catch {
+    return false;
   }
   native().sendToHost(
     encode({
@@ -82,10 +110,49 @@ export async function join(target: {
       v: PROTOCOL_VERSION,
       deviceId: deviceId(),
       name: sessionConfig.deviceName,
-      token: target.token,
+      token,
     }),
   );
   answerTimer = setTimeout(() => void end('unreachable'), ANSWER_TIMEOUT_MS);
+  return true;
+}
+
+/** How many others listen to the host, as it last said */
+export const othersListening = () => Math.max((state?.listeners ?? 1) - 1, 0);
+
+/** What the host plays, as it last said */
+export const hostSong = () => state?.song ?? null;
+
+/** Stops following the host and keeps the music playing: "Play here instead" begins here. */
+export async function stopFollowing() {
+  if (!active) return;
+  active = false;
+  answered();
+  if (follower) clearInterval(follower);
+  follower = null;
+  showFetch(null);
+  await setPlaybackSpeed(1);
+}
+
+/**
+ * Tells the host this device took over (and where the others find it, when it hosts them), then
+ * lets go of the connection once the host has, or after a while.
+ */
+export async function handOver(hosting: { port: number; token: string } | null) {
+  native().sendToHost(
+    encode(
+      hosting ? { t: 'takeOver', port: hosting.port, token: hosting.token } : { t: 'takeOver' },
+    ),
+  );
+  forgetSession();
+  files = null;
+  forgetSessionFiles();
+  await new Promise<void>((resolve) => {
+    handingOver = resolve;
+    setTimeout(resolve, ANSWER_TIMEOUT_MS);
+  });
+  handingOver = null;
+  await native().disconnect();
 }
 
 function answered() {
@@ -119,6 +186,7 @@ export function onHostLine(line: string) {
       hostName = message.hostName;
       state = message.state;
       upcoming = message.upcoming;
+      files = message.files && joined ? { ...message.files, host: joined.host } : null;
       if (joined) {
         rememberSession({
           address: joined.host,
@@ -127,9 +195,11 @@ export function onHostLine(line: string) {
           hostName,
         });
       }
-      emitSession({ type: 'joined', hostName });
+      emitSession({ type: 'joined', hostName, moved: moving || undefined });
+      moving = false;
       emitListeners(message.state);
       startFollowing();
+      void mirrorQueue();
       return;
     case 'pending':
       answered();
@@ -145,6 +215,7 @@ export function onHostLine(line: string) {
     case 'queue':
       upcoming = message.upcoming;
       void mirrorQueue();
+      prefetchNext();
       return;
     case 'reaction':
       emitSession({ type: 'reaction', from: message.from, emoji: message.emoji });
@@ -152,7 +223,81 @@ export function onHostLine(line: string) {
     case 'ended':
       void end(message.reason);
       return;
+    case 'migrate':
+      void moveTo(message);
+      return;
   }
+}
+
+// Another guest took the session over: follow it there, without stopping the music.
+async function moveTo(next: Extract<HostMessage, { t: 'migrate' }>) {
+  moving = true;
+  answered();
+  if (follower) clearInterval(follower);
+  follower = null;
+  state = null;
+  // Another host, another clock
+  offsetMs = null;
+  files = null;
+  hostName = next.hostName;
+  joined = { host: next.host, port: next.port, token: next.token };
+  emitSession({ type: 'migrated', hostName: next.hostName });
+  await setPlaybackSpeed(1);
+  if (!(await connect(next.host, next.port, next.token))) await end('unreachable');
+}
+
+/** Progress of a song file coming from the host */
+export function onFileProgress({
+  songId,
+  received,
+  total,
+}: {
+  songId: string;
+  received: number;
+  total: number;
+}) {
+  if (shownFetch?.id === songId && total > 0) {
+    emitSession({ type: 'fetching', song: shownFetch, fraction: received / total });
+  }
+}
+
+function showFetch(song: Song | null) {
+  if (shownFetch === song) return;
+  shownFetch = song;
+  if (!song) emitSession({ type: 'fetching', song: null, fraction: 0 });
+}
+
+// The host's copy of `song` when this device hasn't downloaded it; one fetch per song, shared by
+// the load and the prefetch.
+function hostCopy(song: Song): Promise<string | null> {
+  if (!files || localSongUri(song.id)) return Promise.resolve(null);
+  const fetched = sessionFileUri(song.id);
+  if (fetched) return Promise.resolve(fetched);
+  const running = fetches.get(song.id);
+  if (running) return running;
+  const { host, port, key } = files;
+  const fetch = native()
+    .fetchFile(host, port, key, song.id)
+    .then((uri) => {
+      if (uri && active) setSessionFile(song.id, uri);
+      return active ? uri : null;
+    })
+    .catch(() => null)
+    .finally(() => fetches.delete(song.id));
+  fetches.set(song.id, fetch);
+  return fetch;
+}
+
+const needsHostCopy = (song: Song) =>
+  files !== null && !localSongUri(song.id) && !sessionFileUri(song.id);
+
+// The next song, ahead of time: once it's here the queue plays the file, so the change is instant.
+function prefetchNext() {
+  const next = upcoming[0];
+  if (!active || !next || !needsHostCopy(next)) return;
+  void hostCopy(next).then((uri) => {
+    if (uri) void mirrorQueue();
+  });
 }
 
 export function onClock(clock: { offsetMs: number }) {
@@ -162,7 +307,8 @@ export function onClock(clock: { offsetMs: number }) {
 }
 
 export function onDisconnected() {
-  if (active) void end('lost');
+  if (handingOver) handingOver();
+  else if (active && !moving) void end('lost');
 }
 
 async function end(reason: SessionEndReason) {
@@ -178,18 +324,25 @@ function emitListeners(snapshot: PlaybackSnapshot) {
 async function stop() {
   if (state) markSessionLeft();
   active = false;
+  moving = false;
   answered();
   if (follower) clearInterval(follower);
   follower = null;
+  files = null;
+  forgetSessionFiles();
+  showFetch(null);
   await native().disconnect();
   await setPlaybackSpeed(1);
   await pause();
+  // The queue may still play some of them
+  void native().clearFetchedFiles(getNowPlayingSongIds());
 }
 
 function startFollowing() {
   if (follower) clearInterval(follower);
   follower = setInterval(() => void follow(), FOLLOW_MS);
   void follow();
+  prefetchNext();
 }
 
 /** The host's position at host-clock time `hostNow`, plus this device's offset */
@@ -257,17 +410,31 @@ async function followOnce(snapshot: PlaybackSnapshot) {
 }
 
 async function load(song: Song, snapshot: PlaybackSnapshot) {
-  const start = Math.max(targetAt(snapshot, hostNow()) + seekLeadMs, 0) / 1000;
-  // Mirrored queue: the next song is already preloaded
-  if (await skipToSong(song.id)) {
+  let target = snapshot;
+  let fetched = false;
+  if (needsHostCopy(song)) {
+    await pause();
+    report(null, true);
+    showFetch(song);
+    fetched = (await hostCopy(song)) !== null;
+    showFetch(null);
+    // The host may have moved on while it came
+    if (!active || !state || state.song?.id !== song.id) return;
+    target = state;
+  }
+  const start = Math.max(targetAt(target, hostNow()) + seekLeadMs, 0) / 1000;
+  // Mirrored queue: the next song is already preloaded (a song just fetched loads its file instead)
+  if (!fetched && (await skipToSong(song.id))) {
     await seek(start);
-    if (snapshot.playing) await play();
+    if (target.playing) await play();
     else await pause();
+    await mirrorQueue();
   } else {
     const rest = upcoming.filter((next) => next.id !== song.id);
-    await loadSessionQueue([song, ...rest], 0, start, snapshot.playing);
+    await loadSessionQueue([song, ...rest], 0, start, target.playing);
   }
   seeked = true;
+  prefetchNext();
 }
 
 async function seekToHost(snapshot: PlaybackSnapshot) {
@@ -275,11 +442,26 @@ async function seekToHost(snapshot: PlaybackSnapshot) {
   seeked = true;
 }
 
+// After the current song, the host's queue: Up next reads the same on every phone and the next
+// song preloads.
 async function mirrorQueue() {
   if (!active || !state?.song) return;
+  const song = state.song;
   const sample = await getPositionSample(native().now);
-  if (sample.songId === state.song.id) await replaceUpcoming(upcoming);
+  if (sample.songId !== song.id) return;
+  await replaceUpcoming(upcoming);
+  const queued = await getUpcomingSongs(upcoming.length + 1);
+  if (sameSongs(queued, upcoming)) return;
+  // What this phone queued before joining (Play next, Add to queue) still comes first, and nitro
+  // can't drop it: start the host's queue over at the same spot
+  const rest = upcoming.filter((next) => next.id !== song.id);
+  const at = await getPositionSample(native().now);
+  await loadSessionQueue([song, ...rest], 0, at.positionMs / 1000, at.playing);
+  seeked = true;
 }
+
+const sameSongs = (a: Song[], b: Song[]) =>
+  a.length === b.length && a.every((song, index) => song.id === b[index].id);
 
 async function setPlaybackSpeed(next: number) {
   if (Math.abs(next - speed) < 0.001) return;

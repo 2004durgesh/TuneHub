@@ -1,4 +1,5 @@
 import { listenTogether } from '@/modules/listen-together/listenTogether';
+import { getNowPlayingSongIds, pause } from '@/services/player';
 import type { NearbyDevice, SessionInvite, Song } from '@/types';
 import { inviteFromLink } from './invite';
 import { configureSession, type SessionConfig } from './config';
@@ -9,6 +10,7 @@ import { advertise, stopServer, toNearbyDevice } from './presence';
 import { emitSession } from './sessionEvents';
 
 export { subscribeSession } from './sessionEvents';
+export { ownerName } from './identity';
 export { copyText, startHotspot, stopHotspot, wifiCode } from './hotspot';
 export type { Hotspot } from './hotspot';
 export {
@@ -51,6 +53,8 @@ function wire() {
     else guest.onDisconnected();
   });
   listenTogether.addListener('onClock', (clock) => guest.onClock(clock));
+  listenTogether.addListener('onFileProgress', (progress) => guest.onFileProgress(progress));
+  host.onTakenOver((by) => void takenOver(by));
   listenTogether.addListener('onServiceFound', (service) => {
     const device = toNearbyDevice(service);
     if (device) emitSession({ type: 'nearby', device });
@@ -66,6 +70,8 @@ export async function resetListenTogether() {
   if (!listenTogether) return;
   await listenTogether.disconnect();
   await stopServer();
+  await listenTogether.stopServingFiles();
+  await listenTogether.clearFetchedFiles(getNowPlayingSongIds());
 }
 
 export function updateSessionConfig(config: Partial<SessionConfig>) {
@@ -109,6 +115,30 @@ export async function joinNearby(device: NearbyDevice) {
 }
 
 export const leaveSession = () => guest.leave();
+
+/**
+ * "Play here instead": this guest takes the session over and the host stops. With others
+ * listening it hosts them (they move to it); on its own it just keeps playing.
+ */
+export async function playHereInstead() {
+  if (!guest.isGuest()) return;
+  const others = guest.othersListening() > 0;
+  const song = guest.hostSong();
+  await guest.stopFollowing();
+  const invite = others ? await host.startHosting(song) : null;
+  if (!invite) emitSession({ type: 'left' });
+  emitSession({ type: 'tookOver', hosting: invite !== null });
+  await guest.handOver(invite && { port: invite.port, token: invite.token });
+}
+
+// A guest took the session over: the others moved to it, and playback stops here.
+async function takenOver(by: string) {
+  host.stopHosting();
+  await stopServer();
+  await pause();
+  emitSession({ type: 'left' });
+  emitSession({ type: 'takenOver', by });
+}
 
 /** Moves playback to an idle device nearby; true once it plays there */
 export async function movePlayback(device: NearbyDevice, current: Song): Promise<boolean> {

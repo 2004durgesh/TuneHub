@@ -5,16 +5,17 @@ import type { Song } from '@/types';
 /**
  * Convert a domain Song into the nitro-player TrackItem shape.
  * TrackItem is a lean playback record; extra Song fields are preserved
- * on `extraPayload` so a best-effort round-trip is possible.
+ * on `extraPayload` so a best-effort round-trip is possible. A download plays first, then
+ * `localUri` (a file from a Listen Together host), then the stream.
  */
-export function songToTrack(song: Song): TrackItem {
+export function songToTrack(song: Song, localUri?: string | null): TrackItem {
   return {
     id: song.id,
     title: song.title,
     artist: song.artistName,
     album: song.albumName ?? '',
     duration: song.duration,
-    url: localSongUri(song.id) ?? song.streamUrl,
+    url: localSongUri(song.id) ?? localUri ?? song.streamUrl,
     artwork: song.artworkUrl,
     extraPayload: {
       streamUrl: song.streamUrl,

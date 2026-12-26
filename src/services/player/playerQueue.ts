@@ -35,7 +35,11 @@ export async function addSongsToPlaylist(id: string, songs: readonly Song[]): Pr
     present.add(song.id);
     fresh.push(song);
   }
-  if (fresh.length > 0) await PlayerQueue.addTracksToPlaylist(id, fresh.map(songToTrack));
+  if (fresh.length > 0)
+    await PlayerQueue.addTracksToPlaylist(
+      id,
+      fresh.map((song) => songToTrack(song)),
+    );
   return fresh.length;
 }
 

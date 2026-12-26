@@ -137,3 +137,8 @@ export function markSessionLeft() {
     storage.set(RECENT_KEY, JSON.stringify({ ...recent, leftAt: Date.now() }));
   }
 }
+
+/** Forgets the last session, which is gone: this device took it over */
+export function forgetSession() {
+  storage.remove(RECENT_KEY);
+}

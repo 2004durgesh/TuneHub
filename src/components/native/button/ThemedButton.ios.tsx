@@ -18,8 +18,8 @@ import type { ThemedButtonProps } from './ThemedButton';
 const SHRINK = { flex: 1 } as const;
 const FILL = { alignSelf: 'stretch' } as const;
 // A full-width SwiftUI button needs the width on its label: on the button, the style still draws
-// a label-sized background.
-const FILL_LABEL = [frame({ maxWidth: Infinity })];
+// a label-sized background. One line, like Android's.
+const FILL_LABEL = [frame({ maxWidth: Infinity }), lineLimit(1)];
 
 const STYLE = {
   filled: 'borderedProminent',

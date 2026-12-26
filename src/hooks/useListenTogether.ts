@@ -5,6 +5,7 @@ import {
   acceptRequest,
   allowGuest,
   listenTogetherAvailable,
+  ownerName,
   resetListenTogether,
   setVisible,
   subscribeSession,
@@ -57,10 +58,22 @@ export function useSessionLabel(): string | null {
       const listening = s.peers.filter((peer) => peer.status === 'listening').length;
       return `Hosting · ${listening} listening`;
     }
-    if (s.role === 'guest') return `Listening with ${s.hostName ?? 'the host'}`;
+    if (s.role === 'guest') return `Listening with ${hostOwner(s.hostName)}`;
     return null;
   });
 }
+
+/** As a guest, who the host's phone belongs to ("Riya" for "Riya's iPhone"); null otherwise */
+export function useHostOwner(): string | null {
+  return useSessionStore((s) => (s.role === 'guest' ? hostOwner(s.hostName) : null));
+}
+
+/** As a guest getting the host's copy of the next song: that song, which the player shows */
+export function useFetchingSong() {
+  return useSessionStore((s) => s.fetching?.song ?? null);
+}
+
+const hostOwner = (hostName: string | null) => (hostName ? ownerName(hostName) : 'the host');
 
 function syncConfig() {
   const apply = () => {
@@ -111,6 +124,7 @@ function keepPresence() {
   };
 }
 
+// `host` is whom the phone belongs to ("Riya")
 const ENDED_COPY: Record<SessionEndReason, (host: string) => string> = {
   'host-ended': (host) => `${host} ended the session`,
   lost: (host) => `Lost connection to ${host}`,
@@ -135,14 +149,14 @@ function applySessionEvent(event: SessionEvent) {
       return;
     case 'joined':
       store.setRole('guest', event.hostName);
-      showToast(`Listening with ${event.hostName}`);
+      if (!event.moved) showToast(`Listening with ${ownerName(event.hostName)}`);
       return;
     case 'left':
       store.setRole('idle');
       return;
     case 'ended':
       store.setEnded(event.reason, event.hostName);
-      showToast(ENDED_COPY[event.reason](event.hostName ?? 'the host'));
+      showToast(ENDED_COPY[event.reason](hostOwner(event.hostName)));
       return;
     case 'peer': {
       const known = store.peers.find((peer) => peer.peerId === event.peer.peerId);
@@ -177,7 +191,7 @@ function applySessionEvent(event: SessionEvent) {
       store.removeRequest(event.id);
       return;
     case 'reaction':
-      showToast(`${event.from} ${event.emoji}`);
+      showToast(`${ownerName(event.from)} ${event.emoji}`);
       return;
     case 'nearby':
       store.upsertNearby(event.device);
@@ -193,6 +207,19 @@ function applySessionEvent(event: SessionEvent) {
       return;
     case 'handoff':
       showToast(`Playing ${event.song} from ${event.from}`);
+      return;
+    case 'fetching':
+      store.setFetching(event.song && { song: event.song, fraction: event.fraction });
+      return;
+    case 'migrated':
+      store.setRole('guest', event.hostName);
+      showToast(`${ownerName(event.hostName)} is hosting now`);
+      return;
+    case 'tookOver':
+      showToast(event.hosting ? 'You’re hosting now' : 'Playing here now');
+      return;
+    case 'takenOver':
+      showToast(`Playing on ${event.by} now`);
       return;
   }
 }

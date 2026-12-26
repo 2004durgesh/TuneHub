@@ -4,19 +4,27 @@ import android.content.Context
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.os.Build
+import androidx.annotation.RequiresApi
 import java.net.Inet4Address
 import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.TimeUnit
 
 /**
- * Finds TuneHub devices advertising on the local network and reports each with its TXT record (`emit`). NSD gives the
- * TXT record only on resolving, and before Android 14 it resolves one service at a time, so services queue to resolve
- * in turn. The queue is owned by one executor.
+ * Finds TuneHub devices advertising on the local network and reports each with its TXT record (`emit`). From Android 14
+ * each found service is watched, so a changed TXT record (a host that ended, a new listener count) is reported again.
+ * Before that NSD only resolves, once and one service at a time, so services queue to resolve in turn, and every known
+ * one is resolved again now and then to catch such changes. The queue, the watchers and their callbacks are owned by
+ * one executor.
  */
 internal class ServiceBrowser(context: Context, private val emit: (String, Map<String, Any?>) -> Unit) {
   private val nsd = context.getSystemService(NsdManager::class.java)
-  private val queue = Executors.newSingleThreadExecutor()
+  private val queue = Executors.newSingleThreadScheduledExecutor()
   private val pending = ArrayDeque<NsdServiceInfo>()
+  private val known = LinkedHashMap<String, NsdServiceInfo>()
+  private var refreshing: ScheduledFuture<*>? = null
   private var resolving = false
+  private val watchers = HashMap<String, NsdManager.ServiceInfoCallback>()
   private var discovery: NsdManager.DiscoveryListener? = null
 
   @Synchronized
@@ -30,17 +38,29 @@ internal class ServiceBrowser(context: Context, private val emit: (String, Map<S
 
       override fun onServiceFound(info: NsdServiceInfo) {
         queue.execute {
-          pending.addLast(info)
-          resolveNext()
+          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            watch(info)
+          } else {
+            known[info.serviceName] = info
+            pending.addLast(info)
+            resolveNext()
+          }
         }
       }
 
       override fun onServiceLost(info: NsdServiceInfo) {
-        emit(ListenTogetherEvent.SERVICE_LOST, mapOf("id" to info.serviceName))
+        queue.execute {
+          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) unwatch(info.serviceName)
+          known.remove(info.serviceName)
+          emit(ListenTogetherEvent.SERVICE_LOST, mapOf("id" to info.serviceName))
+        }
       }
     }
     discovery = listener
     nsd.discoverServices(ServiceAdvertiser.SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, listener)
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+      refreshing = queue.scheduleWithFixedDelay(::resolveKnown, REFRESH_SECONDS, REFRESH_SECONDS, TimeUnit.SECONDS)
+    }
   }
 
   @Synchronized
@@ -52,7 +72,49 @@ internal class ServiceBrowser(context: Context, private val emit: (String, Map<S
     } catch (e: IllegalArgumentException) {
       // Discovery never started
     }
-    queue.execute { pending.clear() }
+    refreshing?.cancel(false)
+    refreshing = null
+    queue.execute {
+      pending.clear()
+      known.clear()
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) watchers.keys.toList().forEach { unwatch(it) }
+    }
+  }
+
+  // Before Android 14 nothing reports a changed TXT record, so known services are resolved again
+  private fun resolveKnown() {
+    known.values.filter { info -> pending.none { it.serviceName == info.serviceName } }.forEach { pending.addLast(it) }
+    resolveNext()
+  }
+
+  @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+  private fun watch(info: NsdServiceInfo) {
+    val name = info.serviceName
+    if (watchers.containsKey(name)) return
+    val callback = object : NsdManager.ServiceInfoCallback {
+      override fun onServiceInfoCallbackRegistrationFailed(errorCode: Int) {
+        watchers.remove(name)
+      }
+
+      override fun onServiceUpdated(updated: NsdServiceInfo) = report(updated)
+
+      // Discovery reports it lost too, and that unwatches it
+      override fun onServiceLost() = Unit
+
+      override fun onServiceInfoCallbackUnregistered() = Unit
+    }
+    watchers[name] = callback
+    nsd.registerServiceInfoCallback(info, queue, callback)
+  }
+
+  @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+  private fun unwatch(name: String) {
+    val callback = watchers.remove(name) ?: return
+    try {
+      nsd.unregisterServiceInfoCallback(callback)
+    } catch (e: IllegalArgumentException) {
+      // Its registration failed, so there's nothing to unregister
+    }
   }
 
   private fun resolveNext() {
@@ -90,5 +152,9 @@ internal class ServiceBrowser(context: Context, private val emit: (String, Map<S
       ListenTogetherEvent.SERVICE_FOUND,
       mapOf("id" to info.serviceName, "host" to host?.hostAddress, "port" to info.port, "txt" to txt),
     )
+  }
+
+  private companion object {
+    const val REFRESH_SECONDS = 15L
   }
 }
