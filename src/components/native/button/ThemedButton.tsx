@@ -17,7 +17,7 @@ import type { IconName } from '@/components/app-icon';
 import { useMaterialIconSource } from '@/components/native/icon/useMaterialIconSource';
 import { colors, radii } from '@/theme';
 
-export type ButtonVariant = 'filled' | 'tonal' | 'outlined' | 'text' | 'pill';
+export type ButtonVariant = 'filled' | 'tonal' | 'outlined' | 'text' | 'pill' | 'destructive';
 
 export type ThemedButtonProps = {
   label: string;
@@ -26,7 +26,8 @@ export type ThemedButtonProps = {
   onPress: () => void;
   /**
    * filled = the screen's one accent action · tonal = secondary · text = links like See all ·
-   * pill = translucent toggle over artwork (the player's Lyrics / Up next).
+   * pill = translucent toggle over artwork (the player's Lyrics / Up next) · destructive = ends
+   * something (End session, Leave).
    */
   variant?: ButtonVariant;
   /** pill: its panel is open. */
@@ -54,6 +55,7 @@ const COMPONENTS = {
   outlined: OutlinedButton,
   text: TextButton,
   pill: FilledTonalButton,
+  destructive: FilledTonalButton,
 } as const;
 
 function tones(variant: ButtonVariant, color: string | undefined, selected: boolean) {
@@ -67,6 +69,8 @@ function tones(variant: ButtonVariant, color: string | undefined, selected: bool
       return { containerColor: colors.accent, contentColor: colors.onAccent };
     case 'tonal':
       return { containerColor: colors.surfaceHighest, contentColor: color ?? colors.text };
+    case 'destructive':
+      return { containerColor: colors.errorSurface, contentColor: colors.error };
     case 'outlined':
       return { containerColor: colors.transparent, contentColor: color ?? colors.text };
     case 'text':

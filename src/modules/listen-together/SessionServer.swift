@@ -17,10 +17,10 @@ final class SessionServer {
     self.emit = emit
   }
 
-  /// Starts listening on a free port, or keeps the current one; returns the port
-  func start() async throws -> Int {
+  /// Starts listening on `preferredPort` (or a free one when it's taken), or keeps the current one; returns the port
+  func start(preferredPort: Int) async throws -> Int {
     try await withCheckedThrowingContinuation { continuation in
-      queue.async { self.listen(continuation) }
+      queue.async { self.listen(preferredPort: preferredPort, continuation) }
     }
   }
 
@@ -56,7 +56,7 @@ final class SessionServer {
     queue.async { self.peers[peerId]?.closeAfterSending() }
   }
 
-  private func listen(_ continuation: CheckedContinuation<Int, Error>) {
+  private func listen(preferredPort: Int, _ continuation: CheckedContinuation<Int, Error>) {
     if let listener {
       if listener.state == .ready, let port = listener.port {
         continuation.resume(returning: Int(port.rawValue))
@@ -65,14 +65,20 @@ final class SessionServer {
       }
       return
     }
+    starting.append(continuation)
+    open(port: UInt16(exactly: preferredPort).flatMap(NWEndpoint.Port.init(rawValue:)))
+  }
+
+  /// Listens on `port`, or any free one when it's nil; a taken `port` falls back to any
+  private func open(port: NWEndpoint.Port?) {
     let created: NWListener
     do {
-      created = try NWListener(using: SessionParameters.tcp(), on: .any)
+      created = try port.map { try NWListener(using: SessionParameters.tcp(), on: $0) }
+        ?? NWListener(using: SessionParameters.tcp(), on: .any)
     } catch {
-      continuation.resume(throwing: error)
+      finishStarting(.failure(error))
       return
     }
-    starting.append(continuation)
     created.stateUpdateHandler = { [weak self, weak created] state in
       guard let self, let created else {
         return
@@ -81,8 +87,13 @@ final class SessionServer {
       case .ready:
         finishStarting(.success(Int(created.port?.rawValue ?? 0)))
       case let .failed(error):
-        finishStarting(.failure(error))
         discard(created)
+        if port != nil {
+          // Taken, by another app or a session that hasn't let go of it yet
+          open(port: nil)
+        } else {
+          finishStarting(.failure(error))
+        }
       default:
         break
       }

@@ -25,8 +25,8 @@ final class ListenTogetherModule: Module {
     // Lists network interfaces, so off the JS thread
     AsyncFunction("lanAddress") { LanAddress.current() }
 
-    AsyncFunction("startServer") { () async throws -> Int in
-      try await self.server.start()
+    AsyncFunction("startServer") { (preferredPort: Int) async throws -> Int in
+      try await self.server.start(preferredPort: preferredPort)
     }
 
     AsyncFunction("stopServer") { self.server.stop() }

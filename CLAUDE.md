@@ -340,6 +340,12 @@ buttons in the player and mini bar, plus rgba overlays (`glass`, `panelGlass`, `
 - `subscribePlayback` (`src/services/player/events.ts`) fans nitro's events out to every
   subscriber (the player bridge, the host); each nitro registration adds a native listener that
   can't be removed, so register once there.
+- Joining: Nearby (asks the host), the invite link / QR code (`inviteLink`, drawn by
+  `QrCode` with Skia), a typed join code (`joinCode` / `parseJoinCode`: Crockford base32 of the
+  host's last two address parts and its 19-bit token, `K7Q·2MX`; the guest supplies the first two
+  parts from its own address; 11 characters with the port when the host couldn't get
+  `SESSION_PORT` 47474) and Rejoin (the last session, an hour after leaving). The sheet's views
+  follow the canvas's Listen Together boards; on iOS the sheet opens at half height and drags up.
 - Testing on one Mac: two iOS simulators share the Mac's network (Bonjour works). The Android
   emulator is behind NAT: it reaches an iOS host at `10.0.2.2:<port>` (not the Mac's LAN IP —
   its NAT fakes the handshake and drops the data), and an Android host is reached with

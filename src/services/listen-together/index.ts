@@ -7,7 +7,15 @@ import { advertise, stopServer, toNearbyDevice } from './presence';
 import { emitSession } from './sessionEvents';
 
 export { subscribeSession } from './sessionEvents';
-export { inviteLink, parseInvite } from './invite';
+export {
+  getRecentSession,
+  inviteLink,
+  joinCode,
+  normalizeCode,
+  parseInvite,
+  parseJoinCode,
+} from './invite';
+export type { RecentSession } from './invite';
 export type { SessionConfig };
 
 /** False in builds made before Listen Together (an OTA can reach them): hide the feature there */
@@ -90,8 +98,13 @@ export const acceptRequest = (id: string) => host.acceptRequest(id);
 export const dismissRequest = (id: string) => host.dismissRequest(id);
 export const requestSong = (song: Song) => guest.requestSong(song);
 
-/** A new invite token; the old QR code and links stop working */
+/** A new invite token; the old QR code, code and links stop working */
 export const resetInviteToken = () => host.resetToken();
+
+/** This device's address on the local network, for reading a typed join code */
+export async function ownLanAddress(): Promise<string | null> {
+  return listenTogether ? listenTogether.lanAddress() : null;
+}
 
 export function sendReaction(emoji: string) {
   if (host.isHosting()) host.react(emoji);

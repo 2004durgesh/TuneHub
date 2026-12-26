@@ -45,6 +45,7 @@ export const APP_ICONS = {
   scanCode: { ios: 'qrcode.viewfinder', android: 'qr_code_scanner', web: 'qr_code_scanner' },
   hotspot: { ios: 'personalhotspot', android: 'wifi_tethering', web: 'wifi_tethering' },
   link: { ios: 'link', android: 'link', web: 'link' },
+  rejoin: { ios: 'arrow.counterclockwise', android: 'history', web: 'history' },
   album: { ios: 'square.stack', android: 'album', web: 'album' },
   artist: { ios: 'music.mic', android: 'mic', web: 'mic' },
   warning: { ios: 'exclamationmark.triangle.fill', android: 'warning', web: 'warning' },

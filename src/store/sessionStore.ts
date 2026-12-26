@@ -23,6 +23,8 @@ type SessionState = {
   nearby: NearbyDevice[];
   /** As a guest: how far this device is from the host (+ ahead) */
   driftMs: number | null;
+  /** As a guest: how many listen to the host, this device included */
+  listeners: number;
   ended: { reason: SessionEndReason; hostName: string | null } | null;
 };
 
@@ -38,6 +40,7 @@ type SessionStore = SessionState & {
   upsertNearby: (device: NearbyDevice) => void;
   removeNearby: (id: string) => void;
   setDrift: (driftMs: number | null) => void;
+  setListeners: (listeners: number) => void;
   setEnded: (reason: SessionEndReason, hostName: string | null) => void;
   clearEnded: () => void;
 };
@@ -50,6 +53,7 @@ const EMPTY_SESSION = {
   peers: [],
   requests: [],
   driftMs: null,
+  listeners: 0,
 } as const satisfies Partial<SessionState>;
 
 export const useSessionStore = create<SessionStore>((set) => ({
@@ -81,6 +85,7 @@ export const useSessionStore = create<SessionStore>((set) => ({
     set((s) => ({ nearby: [...s.nearby.filter((d) => d.id !== device.id), device] })),
   removeNearby: (id) => set((s) => ({ nearby: s.nearby.filter((d) => d.id !== id) })),
   setDrift: (driftMs) => set({ driftMs }),
+  setListeners: (listeners) => set({ listeners }),
   setEnded: (reason, hostName) => set({ ...EMPTY_SESSION, ended: { reason, hostName } }),
   clearEnded: () => set({ ended: null }),
 }));

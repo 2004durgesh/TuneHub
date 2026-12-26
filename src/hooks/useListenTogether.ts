@@ -50,6 +50,18 @@ export function useIsSessionGuest() {
   return useSessionStore((s) => s.role === 'guest');
 }
 
+/** The session this device is in, as the mini bar says it; null outside one */
+export function useSessionLabel(): string | null {
+  return useSessionStore((s) => {
+    if (s.role === 'hosting') {
+      const listening = s.peers.filter((peer) => peer.status === 'listening').length;
+      return `Hosting · ${listening} listening`;
+    }
+    if (s.role === 'guest') return `Listening with ${s.hostName ?? 'the host'}`;
+    return null;
+  });
+}
+
 function syncConfig() {
   const apply = () => {
     const settings = useSettingsStore.getState();
@@ -174,6 +186,9 @@ function applySessionEvent(event: SessionEvent) {
       return;
     case 'sync':
       store.setDrift(event.driftMs);
+      return;
+    case 'listeners':
+      store.setListeners(event.count);
       return;
   }
 }

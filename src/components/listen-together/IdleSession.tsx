@@ -1,83 +1,90 @@
 import { Text, View } from 'react-native';
 
 import { ThemedButton } from '@/components/native/button/ThemedButton';
-import { BusyIndicator } from '@/components/native/progress/BusyIndicator';
 import { useDeviceName } from '@/hooks/useListenTogether';
-import { joinNearby, startHosting } from '@/services/listen-together';
-import { usePlayerStore, useSessionStore, useSettingsStore } from '@/store';
-import type { NearbyDevice } from '@/types';
+import { joinSession, startHosting, type RecentSession } from '@/services/listen-together';
+import { usePlayerStore, useSettingsStore } from '@/store';
 
+import { Avatar } from './Avatar';
+import { NearbySection } from './NearbySection';
 import { SessionRow } from './SessionRow';
 import { SessionSwitch } from './SessionSwitch';
 import { sessionStyles } from './sessionStyles';
 
-const hostSubtitle = (device: NearbyDevice) =>
-  !device.compatible
-    ? 'Update TuneHub to join'
-    : device.listeners === 0
-      ? 'Hosting'
-      : `Hosting · ${device.listeners} listening`;
+type Props = {
+  recent: RecentSession | null;
+  onJoinWithCode: () => void;
+};
 
 function startSession() {
   void startHosting(usePlayerStore.getState().currentSong);
 }
 
-/** Not in a session: start one, or join a host found on the Wi-Fi */
-export function IdleSession() {
-  const hosts = useSessionStore((s) => s.nearby).filter((device) => device.role === 'host');
+function leftAgo(leftAt: number | null): string {
+  if (leftAt === null) return 'Your last session';
+  const minutes = Math.round((Date.now() - leftAt) / 60000);
+  return minutes < 1 ? 'You left just now' : `You left ${minutes} min ago`;
+}
+
+/** Not in a session: start one, join with a code, rejoin the last one or join one nearby */
+export function IdleSession({ recent, onJoinWithCode }: Props) {
   const visible = useSettingsStore((s) => s.visibleNearby);
   const setVisible = useSettingsStore((s) => s.setVisibleNearby);
   const deviceName = useDeviceName();
 
   return (
     <View>
-      <View style={sessionStyles.header}>
-        <Text style={sessionStyles.title}>Listen together</Text>
-        <Text style={sessionStyles.subtitle}>Play in sync with phones on this Wi-Fi</Text>
-      </View>
+      <Text style={sessionStyles.title}>Listen Together</Text>
+      <Text style={sessionStyles.subtitle}>Play the same song on every phone on this Wi-Fi.</Text>
       <View style={sessionStyles.actions}>
         <ThemedButton label="Start a session" icon="listenTogether" fill onPress={startSession} />
+        <ThemedButton
+          label="Join with code"
+          icon="qrCode"
+          variant="tonal"
+          size="compact"
+          fill
+          onPress={onJoinWithCode}
+        />
       </View>
 
-      <View style={[sessionStyles.header, { flexDirection: 'row', alignItems: 'center' }]}>
-        <Text style={[sessionStyles.section, { flex: 1, paddingHorizontal: 0 }]}>Nearby</Text>
-        <BusyIndicator size={16} accessibilityLabel="Looking for nearby sessions" />
-      </View>
-      {hosts.length === 0 ? (
-        <Text style={sessionStyles.hint}>No sessions on this Wi-Fi yet</Text>
-      ) : (
-        hosts.map((device) => (
-          <SessionRow
-            key={device.id}
-            icon="listenTogether"
-            title={device.name}
-            subtitle={hostSubtitle(device)}
-            trailing={
-              <ThemedButton
-                label="Join"
-                variant="tonal"
-                size="compact"
-                disabled={!device.compatible}
-                onPress={() => void joinNearby(device)}
-              />
-            }
-          />
-        ))
+      {recent && (
+        <>
+          <Text style={sessionStyles.sectionLabel}>Recent</Text>
+          <View style={sessionStyles.card}>
+            <SessionRow
+              leading={<Avatar icon="rejoin" tone="accent" />}
+              title={`${recent.hostName}'s session`}
+              subtitle={leftAgo(recent.leftAt)}
+              trailing={
+                <ThemedButton
+                  label="Rejoin"
+                  variant="tonal"
+                  size="compact"
+                  onPress={() => void joinSession(recent)}
+                />
+              }
+            />
+          </View>
+        </>
       )}
 
-      <View style={sessionStyles.divider} />
-      <SessionRow
-        icon="wifi"
-        title="Visible to nearby devices"
-        subtitle={`Shown as ${deviceName}`}
-        trailing={
-          <SessionSwitch
-            label="Visible to nearby devices"
-            value={visible}
-            onValueChange={setVisible}
-          />
-        }
-      />
+      <NearbySection />
+
+      <View style={[sessionStyles.card, { marginTop: 16 }]}>
+        <SessionRow
+          title="Visible to nearby TuneHub devices"
+          subtitle={`Shown as ${deviceName}`}
+          wrap
+          trailing={
+            <SessionSwitch
+              label="Visible to nearby TuneHub devices"
+              value={visible}
+              onValueChange={setVisible}
+            />
+          }
+        />
+      </View>
     </View>
   );
 }

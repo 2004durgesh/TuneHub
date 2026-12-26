@@ -15,11 +15,11 @@ internal class SessionServer(private val emit: (String, Map<String, Any?>) -> Un
   private val peers = ConcurrentHashMap<String, LineConnection>()
   private var listening: ServerSocket? = null
 
-  /** Starts listening on a free port, or keeps the current one; returns the port */
+  /** Starts listening on `preferredPort` (or a free one when it's taken), or keeps the current one; returns the port */
   @Synchronized
-  fun start(): Int {
+  fun start(preferredPort: Int): Int {
     listening?.let { return it.localPort }
-    val socket = ServerSocket(0)
+    val socket = bind(preferredPort)
     listening = socket
     thread(name = "ListenTogetherServer", isDaemon = true) { accept(socket) }
     return socket.localPort
@@ -34,6 +34,15 @@ internal class SessionServer(private val emit: (String, Map<String, Any?>) -> Un
     }
     listening = null
     peers.values.forEach { it.closeAfterSending() }
+  }
+
+  private fun bind(preferredPort: Int): ServerSocket {
+    try {
+      return ServerSocket(preferredPort)
+    } catch (e: IOException) {
+      // Taken, by another app or a session that hasn't let go of it yet
+      return ServerSocket(0)
+    }
   }
 
   fun send(peerId: String, line: String) {

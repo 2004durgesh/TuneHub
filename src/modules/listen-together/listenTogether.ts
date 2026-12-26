@@ -25,8 +25,8 @@ type ListenTogetherModule = EventEmitter<ListenTogetherEvents> & {
   /** Monotonic milliseconds, the clock all session timing uses */
   now: () => number;
   lanAddress: () => Promise<string | null>;
-  /** Starts the session server (or keeps it) and returns its port */
-  startServer: () => Promise<number>;
+  /** Starts the session server on `preferredPort` (another when it's taken), or keeps it; returns its port */
+  startServer: (preferredPort: number) => Promise<number>;
   stopServer: () => Promise<void>;
   advertise: (name: string, port: number, txt: Record<string, string>) => Promise<void>;
   stopAdvertising: () => Promise<void>;

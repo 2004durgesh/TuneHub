@@ -27,6 +27,7 @@ const STYLE = {
   outlined: 'bordered',
   text: 'borderless',
   pill: 'bordered',
+  destructive: 'bordered',
 } as const;
 
 /** SwiftUI button in the app's colours; sizes to its label unless `fill`. */
@@ -50,7 +51,9 @@ export function ThemedButton({
         ? selected
           ? colors.text
           : colors.textTertiary
-        : (color ?? (variant === 'text' ? colors.accent : colors.text));
+        : variant === 'destructive'
+          ? colors.error
+          : (color ?? (variant === 'text' ? colors.accent : colors.text));
   return (
     <Host
       matchContents={fill || shrinkToEnd ? { vertical: true } : true}

@@ -8,6 +8,7 @@ import {
 import type { SessionPeer, Song, SongRequest } from '@/types';
 import { sessionConfig } from './config';
 import { randomId } from './identity';
+import { newToken } from './invite';
 import { advertise, ensureServer } from './presence';
 import {
   encode,
@@ -47,7 +48,7 @@ export async function startHosting(song: Song | null): Promise<void> {
   if (active) return;
   active = true;
   current = song;
-  token = randomId(6);
+  token = newToken();
   seq = 0;
   upcomingKey = '';
   const { port, address } = await ensureServer();
@@ -55,12 +56,13 @@ export async function startHosting(song: Song | null): Promise<void> {
     type: 'hosting',
     invite: address ? { address, port, token, hostName: sessionConfig.deviceName } : null,
   });
-  await advertise('host', 0);
+  await advertise('host', 0, song?.title);
   unsubscribePlayback = subscribePlayback({
     onTrackChange: (next) => {
       current = next;
       void sendState();
       void sendQueue();
+      void readvertise();
     },
     onStateChange: () => void sendState(),
     onSeek: () => void sendState(),
@@ -88,7 +90,7 @@ export function stopHosting() {
 
 /** A new token: invites shared so far stop working (guests already in stay). */
 export function resetToken(): string {
-  token = randomId(6);
+  token = newToken();
   return token;
 }
 
@@ -218,6 +220,7 @@ async function snapshot(): Promise<PlaybackSnapshot> {
     atMs: sample.atMs,
     playing: sample.playing,
     seq,
+    listeners: [...guests.values()].filter((guest) => guest.admitted).length,
   };
 }
 
@@ -237,7 +240,7 @@ async function sendQueue() {
 
 function readvertise() {
   const listening = [...guests.values()].filter((guest) => guest.admitted).length;
-  return advertise('host', listening);
+  return advertise('host', listening, current?.title);
 }
 
 const hasListeners = () => [...guests.values()].some((guest) => guest.admitted);

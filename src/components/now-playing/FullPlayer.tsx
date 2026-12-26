@@ -5,7 +5,9 @@ import Animated, { FadeIn, type SharedValue, useAnimatedStyle } from 'react-nati
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AddToPlaylistSheet } from '@/components/AddToPlaylistSheet';
+import { AppIcon } from '@/components/app-icon';
 import { ListenTogetherSheet } from '@/components/listen-together/ListenTogetherSheet';
+import { ReactionBar } from '@/components/listen-together/ReactionBar';
 import { ThemedButton } from '@/components/native/button/ThemedButton';
 import { ThemedIconButton } from '@/components/native/button/ThemedIconButton';
 import { BusyIndicator } from '@/components/native/progress/BusyIndicator';
@@ -154,6 +156,7 @@ export function FullPlayer({
   const [addToPlaylistSong, setAddToPlaylistSong] = useState<Song | null>(null);
   const [togetherOpen, setTogetherOpen] = useState(false);
   const inSession = useSessionStore((s) => s.role !== 'idle');
+  const guestOf = useSessionStore((s) => (s.role === 'guest' ? (s.hostName ?? 'The host') : null));
 
   const liked = currentSong ? isLiked(currentSong.id) : false;
   const artSize = fullArtworkSize(width);
@@ -199,13 +202,33 @@ export function FullPlayer({
       <View style={styles.header}>
         <ThemedIconButton icon="chevronDown" label="Close player" onPress={onCollapse} />
         <View style={styles.headerText}>
-          <Text style={[styles.overline, { color: tones.secondaryText }]}>NOW PLAYING</Text>
-          {currentSong?.albumName ? (
-            <Text style={styles.headerAlbum} numberOfLines={1}>
-              {currentSong.albumName}
-            </Text>
-          ) : null}
+          {guestOf ? (
+            <View style={styles.sessionChip}>
+              <AppIcon name="listenTogether" size={16} color={colors.accent} />
+              <Text style={styles.sessionChipText} numberOfLines={1}>
+                Listening with {guestOf}
+              </Text>
+            </View>
+          ) : (
+            <>
+              <Text style={[styles.overline, { color: tones.secondaryText }]}>NOW PLAYING</Text>
+              {currentSong?.albumName ? (
+                <Text style={styles.headerAlbum} numberOfLines={1}>
+                  {currentSong.albumName}
+                </Text>
+              ) : null}
+            </>
+          )}
         </View>
+        {listenTogetherAvailable && (
+          <ThemedIconButton
+            icon="listenTogether"
+            label="Listen Together"
+            onPress={() => setTogetherOpen(true)}
+            variant={inSession ? 'pill' : 'plain'}
+            size={44}
+          />
+        )}
         <ThemedIconButton
           icon="more"
           label="Song options"
@@ -283,7 +306,7 @@ export function FullPlayer({
         <ProgressRow onSeek={seek} secondaryText={tones.secondaryText} />
       </PerfProfiler>
 
-      <View style={styles.controls}>
+      <View style={[styles.controls, guestOf != null && styles.following]}>
         <ThemedIconButton icon="prev" label="Previous" onPress={previous} size={56} iconSize={30} />
         <ThemedIconButton
           icon={isPlaying ? 'pause' : 'play'}
@@ -296,6 +319,14 @@ export function FullPlayer({
         />
         <ThemedIconButton icon="next" label="Next" onPress={next} size={56} iconSize={30} />
       </View>
+      {guestOf != null && (
+        <View style={styles.guest}>
+          <Text style={[styles.guestCaption, { color: tones.secondaryText }]}>
+            {guestOf} controls playback · volume is yours
+          </Text>
+          <ReactionBar />
+        </View>
+      )}
 
       <View style={styles.bottomRow}>
         <ThemedButton
@@ -306,16 +337,6 @@ export function FullPlayer({
           selected={panel === 'lyrics'}
           size="compact"
         />
-        {listenTogetherAvailable && (
-          <ThemedButton
-            label="Together"
-            icon="listenTogether"
-            onPress={() => setTogetherOpen(true)}
-            variant="pill"
-            selected={inSession}
-            size="compact"
-          />
-        )}
         <ThemedButton
           label={upNext ? `Up next · ${upNext}` : 'Your queue'}
           icon="queue"
@@ -351,6 +372,30 @@ const styles = StyleSheet.create({
     height: HEADER_HEIGHT,
     marginHorizontal: -spacing.sm,
     marginBottom: spacing.lg,
+  },
+  sessionChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    height: 32,
+    paddingHorizontal: spacing.sm,
+    borderRadius: 16,
+    backgroundColor: colors.glass,
+  },
+  sessionChipText: {
+    ...typography.label,
+    color: colors.text,
+  },
+  following: {
+    opacity: 0.45,
+  },
+  guest: {
+    gap: spacing.sm,
+    marginTop: spacing.sm,
+  },
+  guestCaption: {
+    ...typography.metadata,
+    textAlign: 'center',
   },
   headerText: {
     flex: 1,

@@ -2,9 +2,8 @@ import { StyleSheet, View } from 'react-native';
 
 import { ThemedButton } from '@/components/native/button/ThemedButton';
 import { sendReaction } from '@/services/listen-together';
-import { spacing } from '@/theme';
 
-const REACTIONS = ['🔥', '❤️', '🙌', '😂', '🕺'];
+const REACTIONS = ['🔥', '❤️', '🙌', '😂', '🕺', '🎶'];
 // One a second per device, so a held finger doesn't flood everyone's screen
 const COOLDOWN_MS = 1000;
 
@@ -38,7 +37,5 @@ const styles = StyleSheet.create({
   bar: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
   },
 });

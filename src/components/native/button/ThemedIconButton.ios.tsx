@@ -21,6 +21,7 @@ const STYLE = {
   plain: 'borderless',
   tonal: 'bordered',
   glass: 'bordered',
+  pill: 'bordered',
   outlined: 'bordered',
   accent: 'borderedProminent',
   paper: 'borderedProminent',

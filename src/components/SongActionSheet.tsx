@@ -13,6 +13,7 @@ import { playSongs, useCurrentSongId } from '@/hooks/usePlayer';
 import { requestSong } from '@/services/listen-together';
 import { addToUpNext, playNext } from '@/services/player';
 import { showToast } from '@/components/Toast';
+import { useSessionStore } from '@/store';
 import { colors, radii, spacing, typography } from '@/theme';
 
 type Props = {
@@ -24,6 +25,7 @@ type Props = {
 type ActionRowProps = {
   icon: IconName;
   label: string;
+  subtitle?: string;
   onPress: () => void;
   iconColor?: ColorValue;
   labelColor?: ColorValue;
@@ -32,6 +34,7 @@ type ActionRowProps = {
 function ActionRow({
   icon,
   label,
+  subtitle,
   onPress,
   iconColor = colors.text,
   labelColor = colors.text,
@@ -45,7 +48,14 @@ function ActionRow({
       accessibilityLabel={label}
     >
       <AppIcon name={icon} size={20} color={iconColor} />
-      <Text style={[styles.actionLabel, { color: labelColor }]}>{label}</Text>
+      {subtitle ? (
+        <View style={styles.actionText}>
+          <Text style={[styles.actionLabel, { color: labelColor }]}>{label}</Text>
+          <Text style={styles.actionSubtitle}>{subtitle}</Text>
+        </View>
+      ) : (
+        <Text style={[styles.actionLabel, { color: labelColor }]}>{label}</Text>
+      )}
     </Pressable>
   );
 }
@@ -60,6 +70,7 @@ export function SongActionSheet({ song, onClose, onAddToPlaylist }: Props) {
   const canQueue = song != null && currentSongId != null && currentSongId !== song.id;
   // A Listen Together guest asks the host instead
   const isGuest = useIsSessionGuest();
+  const host = useSessionStore((s) => s.hostName) ?? 'The host';
 
   function handlePlayNow() {
     if (song == null) return;
@@ -148,7 +159,13 @@ export function SongActionSheet({ song, onClose, onAddToPlaylist }: Props) {
           <View style={styles.divider} />
 
           {isGuest ? (
-            <ActionRow icon="request" label="Request" onPress={handleRequest} />
+            <ActionRow
+              icon="request"
+              label="Request"
+              subtitle={`${host} decides when it plays`}
+              iconColor={colors.accent}
+              onPress={handleRequest}
+            />
           ) : (
             <>
               <ActionRow icon="play" label="Play Now" onPress={handlePlayNow} />
@@ -232,6 +249,14 @@ const styles = StyleSheet.create({
   },
   pressed: {
     opacity: 0.7,
+  },
+  actionText: {
+    flex: 1,
+    gap: 2,
+  },
+  actionSubtitle: {
+    ...typography.metadata,
+    color: colors.textSecondary,
   },
   actionLabel: {
     ...typography.body,

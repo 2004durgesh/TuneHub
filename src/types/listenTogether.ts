@@ -11,6 +11,8 @@ export type NearbyDevice = {
   name: string;
   role: 'idle' | 'host';
   listeners: number;
+  /** What a host plays, when it says */
+  song: string | null;
   address: string | null;
   port: number | null;
   /** Speaks this app's session protocol */
@@ -48,4 +50,6 @@ export type SessionEvent =
   | { type: 'reaction'; from: string; emoji: string }
   | { type: 'nearby'; device: NearbyDevice }
   | { type: 'nearbyLost'; id: string }
-  | { type: 'sync'; driftMs: number | null };
+  | { type: 'sync'; driftMs: number | null }
+  /** As a guest: how many are listening to the host, this device included */
+  | { type: 'listeners'; count: number };

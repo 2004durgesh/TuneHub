@@ -35,6 +35,7 @@ const COMPONENTS = {
   plain: IconButton,
   tonal: FilledTonalIconButton,
   glass: FilledTonalIconButton,
+  pill: FilledTonalIconButton,
   outlined: OutlinedIconButton,
   accent: FilledIconButton,
   paper: FilledIconButton,

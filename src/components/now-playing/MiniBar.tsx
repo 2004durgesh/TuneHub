@@ -3,9 +3,11 @@ import { useEffect } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
+import { AppIcon } from '@/components/app-icon';
 import { ThemedIconButton } from '@/components/native/button/ThemedIconButton';
 import { BusyIndicator } from '@/components/native/progress/BusyIndicator';
 import { useLikedSongs } from '@/hooks/useLikedSongs';
+import { useSessionLabel } from '@/hooks/useListenTogether';
 import { MINI_PLAYER_HEIGHT } from '@/hooks/useMiniPlayerPlacement';
 import { getPlayedFraction, subscribePlayedFraction, usePlayer } from '@/hooks/usePlayer';
 import { usePlayerStore, useSettingsStore } from '@/store';
@@ -32,6 +34,7 @@ type Props = {
 export function MiniBar({ width, palette, onExpand }: Props) {
   const { currentSong, isPlaying, playbackState, togglePlayPause } = usePlayer();
   const { toggleLike, isLiked } = useLikedSongs();
+  const sessionLabel = useSessionLabel();
   const dynamicAtmosphere = useSettingsStore((s) => s.dynamicAtmosphere);
   const playbackError = usePlayerStore((s) => s.playbackError);
   const tones = playerTones(palette, dynamicAtmosphere);
@@ -80,6 +83,13 @@ export function MiniBar({ width, palette, onExpand }: Props) {
             <Text style={[styles.subtitle, styles.error]} numberOfLines={1}>
               {"Couldn't play · Tap to retry"}
             </Text>
+          ) : sessionLabel ? (
+            <View style={styles.session}>
+              <AppIcon name="listenTogether" size={13} color={colors.accent} />
+              <Text style={[styles.subtitle, { color: tones.secondaryText }]} numberOfLines={1}>
+                {sessionLabel}
+              </Text>
+            </View>
           ) : (
             <Text style={[styles.subtitle, { color: tones.secondaryText }]} numberOfLines={1}>
               {currentSong.artistName}
@@ -158,6 +168,11 @@ const styles = StyleSheet.create({
     fontSize: 15,
     lineHeight: 20,
     color: colors.text,
+  },
+  session: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xxs,
   },
   subtitle: {
     ...typography.metadata,

@@ -12,6 +12,7 @@ import {
 import type { SessionEndReason, Song } from '@/types';
 import { sessionConfig } from './config';
 import { deviceId } from './identity';
+import { markSessionLeft, rememberSession } from './invite';
 import { encode, parseHostMessage, PROTOCOL_VERSION, type PlaybackSnapshot } from './protocol';
 import { emitSession } from './sessionEvents';
 
@@ -41,6 +42,7 @@ let seekLeadMs = 0;
 let seeked = false;
 let lastStatusAt = 0;
 let answerTimer: ReturnType<typeof setTimeout> | null = null;
+let joined: { host: string; port: number; token?: string } | null = null;
 
 function native() {
   if (!listenTogether) throw new Error('Listen Together needs a newer app build');
@@ -63,6 +65,7 @@ export async function join(target: {
   upcoming = [];
   offsetMs = null;
   seekLeadMs = 0;
+  joined = { host: target.host, port: target.port, token: target.token };
   emitSession({ type: 'joining', hostName });
   try {
     await native().connect(target.host, target.port);
@@ -114,7 +117,16 @@ export function onHostLine(line: string) {
       hostName = message.hostName;
       state = message.state;
       upcoming = message.upcoming;
+      if (joined) {
+        rememberSession({
+          address: joined.host,
+          port: joined.port,
+          token: joined.token ?? '',
+          hostName,
+        });
+      }
       emitSession({ type: 'joined', hostName });
+      emitListeners(message.state);
       startFollowing();
       return;
     case 'pending':
@@ -125,6 +137,7 @@ export function onHostLine(line: string) {
       // A heartbeat can overtake a change sent just before it
       if (state && message.state.seq <= state.seq) return;
       state = message.state;
+      emitListeners(state);
       void follow();
       return;
     case 'queue':
@@ -155,7 +168,13 @@ async function end(reason: SessionEndReason) {
   emitSession({ type: 'ended', reason, hostName });
 }
 
+function emitListeners(snapshot: PlaybackSnapshot) {
+  if (snapshot.listeners !== undefined)
+    emitSession({ type: 'listeners', count: snapshot.listeners });
+}
+
 async function stop() {
+  if (state) markSessionLeft();
   active = false;
   answered();
   if (follower) clearInterval(follower);
@@ -202,10 +221,10 @@ async function followOnce(snapshot: PlaybackSnapshot) {
   if (!snapshot.playing) {
     await setPlaybackSpeed(1);
     if (sample.playing || sample.buffering) await pause();
-    if (Math.abs(sample.positionMs - snapshot.positionMs) > SEEK_MS) {
-      await seek(snapshot.positionMs / 1000);
-    }
-    report(null, false);
+    const drift = sample.positionMs - snapshot.positionMs;
+    if (Math.abs(drift) > SEEK_MS) await seek(snapshot.positionMs / 1000);
+    // Paused together: held at the host's position
+    report(Math.abs(drift) > SEEK_MS ? null : 0, false);
     return;
   }
   if (sample.buffering) {

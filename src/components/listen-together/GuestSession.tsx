@@ -1,46 +1,73 @@
 import { Host, Slider } from '@expo/ui';
 import { StyleSheet, Text, View } from 'react-native';
 
+import { Artwork } from '@/components/Artwork';
 import { ThemedButton } from '@/components/native/button/ThemedButton';
 import { leaveSession } from '@/services/listen-together';
-import { useSessionStore, useSettingsStore } from '@/store';
-import { colors, spacing, typography } from '@/theme';
+import { usePlayerStore, useSessionStore, useSettingsStore } from '@/store';
+import { colors, fonts, radii, spacing, tabularNums, typography } from '@/theme';
 
+import { Avatar } from './Avatar';
 import { ReactionBar } from './ReactionBar';
+import { SessionRow } from './SessionRow';
+import { SyncChip } from './SyncChip';
 import { sessionStyles } from './sessionStyles';
-import { syncLabel } from './syncLabel';
 
 const MAX_OFFSET_MS = 300;
 
-const offsetLabel = (offset: number) =>
-  offset === 0 ? '0 ms' : `${offset > 0 ? '+' : ''}${offset} ms`;
+const offsetLabel = (offset: number) => `${offset > 0 ? '+' : ''}${offset} ms`;
 
-/** Following a host: how in sync this device is, its delay offset, reactions, leave */
+const othersLabel = (listeners: number) => {
+  const others = listeners - 1;
+  return others <= 0 ? 'Just you here' : others === 1 ? '1 other here' : `${others} others here`;
+};
+
+/** Following a host: what's playing and how in sync, the delay offset, reactions, leave */
 export function GuestSession() {
   const host = useSessionStore((s) => s.hostName) ?? 'the host';
   const drift = useSessionStore((s) => s.driftMs);
+  const listeners = useSessionStore((s) => s.listeners);
+  const song = usePlayerStore((s) => s.currentSong);
   const offset = useSettingsStore((s) => s.syncOffsetMs);
   const setOffset = useSettingsStore((s) => s.setSyncOffsetMs);
 
   return (
     <View>
-      <View style={sessionStyles.header}>
-        <Text style={sessionStyles.title}>Listening with {host}</Text>
-        <Text style={sessionStyles.subtitle}>{syncLabel(drift)}</Text>
+      <View style={styles.header}>
+        <Avatar name={host} tone="accent" />
+        <View style={styles.headerText}>
+          <Text style={sessionStyles.title} numberOfLines={1}>
+            Listening with {host}
+          </Text>
+          <Text style={[sessionStyles.subtitle, styles.noGap]}>{othersLabel(listeners)}</Text>
+        </View>
       </View>
 
-      <ReactionBar />
-      <View style={sessionStyles.divider} />
+      {song && (
+        <View style={[sessionStyles.card, styles.gapTop]}>
+          <SessionRow
+            leading={<Artwork uri={song.artworkSmall} size={44} borderRadius={radii.xs} />}
+            title={song.title}
+            subtitle={song.artistName}
+            trailing={<SyncChip driftMs={drift} />}
+          />
+        </View>
+      )}
 
-      <View style={styles.offset}>
+      <View style={[sessionStyles.card, styles.gapTop, styles.offset]}>
         <View style={styles.offsetHeader}>
           <Text style={styles.offsetTitle}>Sync offset</Text>
-          <Text style={styles.offsetValue}>{offsetLabel(offset)}</Text>
+          <Text style={[styles.offsetValue, tabularNums]}>{offsetLabel(offset)}</Text>
         </View>
         <Text style={sessionStyles.subtitle}>
-          Turn it up if this phone sounds late, as with Bluetooth speakers or headphones
+          On Bluetooth and hearing it late? Slide right until it lines up.
         </Text>
-        <Host matchContents={{ vertical: true }} style={styles.slider} colorScheme="dark">
+        <Host
+          matchContents={{ vertical: true }}
+          style={styles.slider}
+          colorScheme="dark"
+          seedColor={colors.accent}
+        >
           <Slider
             value={offset}
             onValueChange={(value) => setOffset(Math.round(value / 10) * 10)}
@@ -49,24 +76,48 @@ export function GuestSession() {
             step={10}
           />
         </Host>
+        <View style={styles.scale}>
+          <Text style={styles.scaleText}>−300 ms</Text>
+          <Text style={styles.scaleText}>0</Text>
+          <Text style={styles.scaleText}>+300 ms</Text>
+        </View>
       </View>
+
+      <Text style={sessionStyles.sectionLabel}>React</Text>
+      <ReactionBar />
 
       <View style={sessionStyles.actions}>
         <ThemedButton
           label="Leave"
-          variant="text"
-          color={colors.error}
+          variant="destructive"
+          fill
           onPress={() => void leaveSession()}
         />
       </View>
+      <Text style={sessionStyles.caption}>
+        Long-press any song and pick Request to send it to {host}.
+      </Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  headerText: {
+    flex: 1,
+  },
+  noGap: {
+    marginTop: 0,
+  },
+  gapTop: {
+    marginTop: spacing.md,
+  },
   offset: {
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
+    padding: spacing.md,
     gap: spacing.xxs,
   },
   offsetHeader: {
@@ -74,14 +125,26 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   offsetTitle: {
-    ...typography.body,
+    fontFamily: fonts.bold,
+    fontSize: 16,
+    lineHeight: 22,
     color: colors.text,
   },
   offsetValue: {
-    ...typography.bodyStrong,
+    fontFamily: fonts.bold,
+    fontSize: 16,
+    lineHeight: 22,
     color: colors.accent,
   },
   slider: {
     marginTop: spacing.xs,
+  },
+  scale: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  scaleText: {
+    ...typography.caption,
+    color: colors.textTertiary,
   },
 });

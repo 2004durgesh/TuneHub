@@ -1,52 +1,54 @@
 import { StyleSheet } from 'react-native';
 
-import { colors, radii, spacing, typography } from '@/theme';
+import { colors, fonts, radii, spacing, typography } from '@/theme';
 
-/** The Listen Together sheet's shared look, after the app's other sheets */
+/** The Listen Together sheet's look (the design canvas's LTSheet boards) */
 export const sessionStyles = StyleSheet.create({
-  header: {
-    paddingHorizontal: spacing.md,
-    paddingTop: spacing.md,
-    paddingBottom: spacing.sm,
-    gap: spacing.xxs,
+  sheet: {
+    paddingHorizontal: spacing.ml,
+    paddingTop: spacing.xs,
   },
   title: {
-    ...typography.bodyStrong,
+    fontFamily: fonts.displayBold,
+    fontSize: 24,
+    lineHeight: 28,
+    letterSpacing: -0.5,
     color: colors.text,
   },
   subtitle: {
-    ...typography.metadata,
+    fontFamily: fonts.regular,
+    fontSize: 14,
+    lineHeight: 20,
+    color: colors.textSecondary,
+    marginTop: spacing.xxs,
+  },
+  label: {
+    ...typography.overline,
     color: colors.textSecondary,
   },
-  section: {
+  sectionLabel: {
     ...typography.overline,
-    color: colors.textTertiary,
-    paddingHorizontal: spacing.md,
-    paddingTop: spacing.md,
-    paddingBottom: spacing.xs,
+    color: colors.textSecondary,
+    marginTop: spacing.ml,
+    marginBottom: spacing.xs,
   },
-  hint: {
+  caption: {
     ...typography.metadata,
     color: colors.textTertiary,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
+    textAlign: 'center',
+    marginTop: spacing.sm,
+  },
+  card: {
+    borderRadius: radii.card,
+    backgroundColor: colors.surfaceElevated,
+    overflow: 'hidden',
   },
   actions: {
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
     gap: spacing.sm,
+    marginTop: spacing.ml,
   },
-  divider: {
-    height: 1,
-    backgroundColor: colors.border,
-    marginVertical: spacing.xs,
-  },
-  iconBox: {
-    width: 40,
-    height: 40,
-    backgroundColor: colors.surfaceElevated,
-    borderRadius: radii.sm,
-    alignItems: 'center',
-    justifyContent: 'center',
+  row: {
+    flexDirection: 'row',
+    gap: spacing.sm,
   },
 });

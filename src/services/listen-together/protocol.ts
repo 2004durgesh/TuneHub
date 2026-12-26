@@ -3,6 +3,9 @@ import type { SessionEndReason, Song } from '@/types';
 /** Raised when a message changes incompatibly; devices on different versions can't share a session */
 export const PROTOCOL_VERSION = 1;
 
+/** Where a session listens when it can, so a join code needn't carry the port */
+export const SESSION_PORT = 47474;
+
 /** The host's playback at host-clock time `atMs` (milliseconds, `now()` plus the guest's offset) */
 export type PlaybackSnapshot = {
   song: Song | null;
@@ -10,6 +13,8 @@ export type PlaybackSnapshot = {
   atMs: number;
   playing: boolean;
   seq: number;
+  /** Guests listening, this one included */
+  listeners?: number;
 };
 
 /** The reasons a host ends a guest's session (the others are the guest's own: lost, unreachable) */
@@ -66,7 +71,8 @@ function isSnapshot(value: unknown): value is PlaybackSnapshot {
     isNumber(value.positionMs) &&
     isNumber(value.atMs) &&
     typeof value.playing === 'boolean' &&
-    isNumber(value.seq)
+    isNumber(value.seq) &&
+    (value.listeners === undefined || isNumber(value.listeners))
   );
 }
 
