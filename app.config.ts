@@ -4,6 +4,18 @@ import type { ConfigContext, ExpoConfig } from 'expo/config';
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { palette } = require('./src/theme/colors.ts') as typeof import('./src/theme/colors');
 
+type Plugin = NonNullable<ExpoConfig['plugins']>[number];
+
+const launchAnimation: Plugin = [
+  './plugins/withLaunchAnimation',
+  {
+    background: palette.background,
+    rest: palette.border,
+    waveStart: palette.onAccentContainer,
+    waveEnd: palette.accent,
+  },
+];
+
 // app.json stays the static base (scripts/sync-versions.js writes the version into it); the native
 // dark theme takes its colours from the Night Raga palette.
 export default ({ config }: ConfigContext): ExpoConfig => ({
@@ -13,9 +25,16 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   userInterfaceStyle: 'dark',
   backgroundColor: palette.background,
   primaryColor: palette.accent,
-  plugins: config.plugins?.map((plugin) =>
-    Array.isArray(plugin) && plugin[0] === 'expo-splash-screen'
-      ? [plugin[0], { ...plugin[1], backgroundColor: palette.background }]
-      : plugin,
-  ),
+  android: {
+    ...config.android,
+    adaptiveIcon: { ...config.android?.adaptiveIcon, backgroundColor: palette.background },
+  },
+  plugins: [
+    ...(config.plugins ?? []).map((plugin): Plugin =>
+      Array.isArray(plugin) && plugin[0] === 'expo-splash-screen'
+        ? [plugin[0], { ...plugin[1], backgroundColor: palette.background }]
+        : plugin,
+    ),
+    launchAnimation,
+  ],
 });

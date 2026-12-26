@@ -12,6 +12,15 @@ import com.facebook.react.defaults.DefaultReactActivityDelegate
 import expo.modules.ReactActivityDelegateWrapper
 
 class MainActivity : ReactActivity() {
+// @generated begin tunehub-launch-animation - expo prebuild (DO NOT MODIFY) sync-7c16c64c17faf83652fc295296fba8010b6fc2b1
+  override fun onPostCreate(savedInstanceState: Bundle?) {
+    super.onPostCreate(savedInstanceState)
+    com.anonymous.tunehub.modules.LaunchAnimation.show(this, "#0D0D10", "#3A3A45", "#FFD9A1", "#FFB648")
+    // The animation covers the window now, so the system splash, which holds the first frame
+    // back until it's hidden, can go at once (expo-splash-screen's plugin imports it)
+    SplashScreenManager.hide()
+  }
+// @generated end tunehub-launch-animation
   override fun onCreate(savedInstanceState: Bundle?) {
     // Set the theme to AppTheme BEFORE onCreate to support
     // coloring the background, status bar, and navigation bar.

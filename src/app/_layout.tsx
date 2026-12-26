@@ -1,9 +1,7 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { useFonts } from 'expo-font';
 import { DarkTheme, Stack, ThemeProvider } from 'expo-router';
-import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { NowPlaying } from '@/components/now-playing/NowPlaying';
@@ -13,13 +11,11 @@ import { UpdateAvailableSheet } from '@/components/UpdateAvailableSheet';
 import { UpdateToast } from '@/components/UpdateToast';
 import { useDownloadsBridge } from '@/hooks/useDownloads';
 import { useOtaUpdates } from '@/hooks/useOtaUpdates';
+import { useFinishLaunchAnimation } from '@/modules/launch-animation/launchAnimation';
 import { usePlayerBridge } from '@/hooks/usePlayer';
 import { PerfTour, PerfWindows, perfScreenLayout } from '@/perf/perfHarness';
 import { queryClient } from '@/services/query/client';
 import { colors, fontAssets, fonts } from '@/theme';
-
-// Held until the fonts load, so the first frame already uses them (local files: a few ms).
-void SplashScreen.preventAutoHideAsync();
 
 const NAV_THEME = {
   ...DarkTheme,
@@ -48,9 +44,8 @@ export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts(fontAssets);
   const ready = fontsLoaded || fontError != null;
 
-  useEffect(() => {
-    if (ready) void SplashScreen.hideAsync();
-  }, [ready]);
+  // The native launch animation covers the app until it's ready (fonts are local files: a few ms).
+  useFinishLaunchAnimation(ready);
 
   if (!ready) return null;
 

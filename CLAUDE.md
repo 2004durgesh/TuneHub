@@ -217,7 +217,7 @@ buttons in the player and mini bar, plus rgba overlays (`glass`, `panelGlass`, `
   `lyric`, `sectionHeader`, `wordmark`) + Figtree (UI: `button`, `bodyStrong`, `body`,
   `bodySmall`, `label`, `metadata`, `caption`, `overline`). The TTFs live in `assets/fonts/`
   (named after their PostScript names) and load in the root layout with expo-font `useFonts`
-  (`src/theme/fonts.ts`), which holds the splash until they're ready. Each weight is its own
+  (`src/theme/fonts.ts`); the launch animation covers the app until they're ready. Each weight is its own
   family: set `fontFamily`, never `fontWeight`. Native `@expo/ui` controls keep the system font.
 - Spacing scale: xxs4 / xs8 / sm12 / md16 / ml20 / lg24 / xl32 / xxl48.
 - Radii: xs8 / sm10 / md12 / card16 / lg20 / xl24 / xxl28. Pill radius is for filter chips and
@@ -385,7 +385,30 @@ getStoredBundlePath(applicationContext)`, `AppDelegate.swift` returns
   it in place. nitro-ota's plugin regenerates its own native hooks. Clearing `android/` deletes the
   gitignored `android/local.properties` — recreate it (`sdk.dir=…`). Run `pod install` with
   `LANG=en_US.UTF-8`; codegen output lives in `ios/build/generated`, so don't delete `ios/build`
-  without re-running `pod install`.
+  without re-running `pod install`. Never run an iOS prebuild with `--no-install`: it strips the
+  CocoaPods integration (Podfile.lock, the workspace, the Pods entries in `project.pbxproj`) and
+  `PrivacyInfo.xcprivacy`.
+- App icon ("the Night Raga wave"): SVG sources in `assets/icon-source/` (1024², colours from
+  `colors.ts`), rendered to PNG with headless Chrome (`--default-background-color=00000000
+--window-size=1024,1024 --screenshot`). They feed `assets/expo.icon` (glyph + background layers),
+  the Android adaptive foreground (glyph at 0.78, inside the safe zone), background and monochrome,
+  and `icon.png`. Icon changes need a prebuild + rebuild.
+- Launch animation (`src/modules/launch-animation/`, an Expo inline module: `app.json`
+  `experiments.inlineModules`): the icon's wave draws itself natively from the first frame, before
+  the JS bundle loads — rests outward, then the wave, then it zooms toward the viewer as it fades.
+  No Lottie or Skia (Skia can't draw before JS runs). iOS: `CAShapeLayer` `strokeEnd` animations,
+  played by the render server. Android: `LaunchAnimationRenderer` draws `Path` trims on its own
+  thread into a `SurfaceView` with a software canvas (a hardware one can crash tearing the surface
+  down). Both stay smooth while React Native mounts on the main thread. `plugins/withLaunchAnimation.js`
+  shows it from `MainActivity.onPostCreate` (then hides the system splash) and `SceneDelegate`,
+  writing the colours `app.config.ts` passes from `palette` into those calls. The native splash
+  image is blank (`splash-blank.png`) so the launch screen matches its empty first frame; don't put
+  a logo back. The root layout's `useFinishLaunchAnimation(ready)` lets it leave (after a 0.95 s
+  play; JS also finishes it 2.75 s after the first render, and it leaves by itself 8 s after
+  playing if JS never does). Android leaves at the window's next draw after `finish()`
+  (`LaunchAnimationOverlay.afterNextDraw`): Fabric mounts in that frame's callbacks, so the app is
+  under it; leaving at once faded it over an empty window. It needs a binary release; `launchAnimation.ts` uses `requireOptionalNativeModule` so
+  an OTA on an older binary just has no animation.
 - The SDK 58 binary must ship as a new version: OTAs on `v1.1.0` are SDK 57 bundles, and a
   1.1.0 binary on SDK 58 would download them.
 
