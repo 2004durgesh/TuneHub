@@ -4,6 +4,8 @@ import { showToast } from '@/components/Toast';
 import {
   acceptRequest,
   allowGuest,
+  getRecentSession,
+  joinSession,
   listenTogetherAvailable,
   ownerName,
   resetListenTogether,
@@ -127,7 +129,7 @@ function keepPresence() {
 // `host` is whom the phone belongs to ("Riya")
 const ENDED_COPY: Record<SessionEndReason, (host: string) => string> = {
   'host-ended': (host) => `${host} ended the session`,
-  lost: (host) => `Lost connection to ${host}`,
+  lost: (host) => `Lost connection to ${host}’s phone`,
   version: () => 'Update TuneHub on both phones to listen together',
   denied: (host) => `${host} didn't let you in`,
   unreachable: (host) => `Couldn't reach ${host}. Are you on the same Wi-Fi?`,
@@ -149,14 +151,18 @@ function applySessionEvent(event: SessionEvent) {
       return;
     case 'joined':
       store.setRole('guest', event.hostName);
-      if (!event.moved) showToast(`Listening with ${ownerName(event.hostName)}`);
+      if (event.back) showToast(`Back with ${ownerName(event.hostName)}`);
+      else if (!event.moved) showToast(`Listening with ${ownerName(event.hostName)}`);
       return;
     case 'left':
       store.setRole('idle');
       return;
     case 'ended':
       store.setEnded(event.reason, event.hostName);
-      showToast(ENDED_COPY[event.reason](hostOwner(event.hostName)));
+      showToast(
+        ENDED_COPY[event.reason](hostOwner(event.hostName)),
+        event.reason === 'lost' ? { label: 'Rejoin', onPress: rejoin } : undefined,
+      );
       return;
     case 'peer': {
       const known = store.peers.find((peer) => peer.peerId === event.peer.peerId);
@@ -221,5 +227,14 @@ function applySessionEvent(event: SessionEvent) {
     case 'takenOver':
       showToast(`Playing on ${event.by} now`);
       return;
+    case 'localNetwork':
+      store.setLocalNetworkDenied(event.denied);
+      return;
   }
+}
+
+// The session just lost, with the address and token it saved
+function rejoin() {
+  const recent = getRecentSession();
+  if (recent) void joinSession(recent);
 }

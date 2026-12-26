@@ -268,7 +268,7 @@ export function FullPlayer({
             icon="listenTogether"
             label="Listen Together"
             onPress={() => setTogetherOpen(true)}
-            variant={inSession ? 'pill' : 'plain'}
+            variant={inSession || togetherOpen ? 'pill' : 'plain'}
             size={44}
           />
         )}

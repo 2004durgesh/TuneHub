@@ -23,8 +23,11 @@ const PLACEHOLDERS = [
   ['45%', '28%'],
 ] as const;
 
+// Another Listen Together version: no Join or Move playback, it couldn't stay in sync
+const NEEDS_UPDATE = 'Needs an update';
+
 const hostSubtitle = (device: NearbyDevice) => {
-  if (!device.compatible) return 'Update TuneHub to join';
+  if (!device.compatible) return NEEDS_UPDATE;
   const listening = device.listeners === 1 ? '1 listening' : `${device.listeners} listening`;
   return device.song ? `${listening} · ${device.song}` : listening;
 };
@@ -80,13 +83,14 @@ export function NearbySection({ onMoved }: Props) {
                 subtitle={hostSubtitle(device)}
                 divider={index < found.length - 1}
                 trailing={
-                  <ThemedButton
-                    label="Join"
-                    variant="tonal"
-                    size="compact"
-                    disabled={!device.compatible}
-                    onPress={() => void joinNearby(device)}
-                  />
+                  device.compatible && (
+                    <ThemedButton
+                      label="Join"
+                      variant="tonal"
+                      size="compact"
+                      onPress={() => void joinNearby(device)}
+                    />
+                  )
                 }
               />
             ) : (
@@ -94,18 +98,18 @@ export function NearbySection({ onMoved }: Props) {
                 key={device.id}
                 leading={<Avatar icon="phone" />}
                 title={device.name}
-                subtitle={
-                  device.compatible ? 'Not in a session' : 'Update TuneHub to move playback'
-                }
+                subtitle={device.compatible ? 'Not in a session' : NEEDS_UPDATE}
                 divider={index < found.length - 1}
                 trailing={
-                  <ThemedButton
-                    label="Move playback"
-                    variant="tonal"
-                    size="compact"
-                    disabled={!device.compatible || !hasSong}
-                    onPress={() => moveTo(device, onMoved)}
-                  />
+                  device.compatible && (
+                    <ThemedButton
+                      label="Move playback"
+                      variant="tonal"
+                      size="compact"
+                      disabled={!hasSong}
+                      onPress={() => moveTo(device, onMoved)}
+                    />
+                  )
                 }
               />
             ),

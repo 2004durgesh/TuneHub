@@ -338,8 +338,10 @@ buttons in the player and mini bar, plus rgba overlays (`glass`, `panelGlass`, `
   learns how far ahead to seek; mirrors the host's queue — on welcome, on every `queue`, and
   after skipping to a queued song — then checks it: songs it queued before joining (nitro can't
   clear its temporary queue) make it reload the host's queue at the same spot, so Up next is the
-  host's on every phone; ends as `unreachable` without an answer in 6 s), `presence.ts`,
-  `invite.ts`. It reports through
+  host's on every phone; ends as `unreachable` without an answer in 6 s; a dropped connection or
+  6 s without a host message (three heartbeats) starts a 10 s silent reconnect with the saved
+  token — the music plays on and it says "Back with X" — before ending as `lost`, whose toast
+  offers Rejoin), `presence.ts`, `invite.ts`. It reports through
   `subscribeSession` events; `useListenTogetherBridge` (root layout) feeds `sessionStore`, shows
   the toasts, syncs settings (`syncOffsetMs`, `deviceName`, `visibleNearby`,
   `autoAcceptRequests`) and, on start, clears native state a reload or OTA restart left behind.
@@ -352,6 +354,13 @@ buttons in the player and mini bar, plus rgba overlays (`glass`, `panelGlass`, `
   queue so it plays the file. The host lacking it answers `NO` at once: the guest streams. Only
   the now-playing queue plays these files (`sessionFiles.ts` → `songToTrack(song, localUri)`);
   `clearFetchedFiles` keeps those the queue still holds (on join, leave and app start).
+- Errors in the sheet (`SessionProblem`): a version end shows `VersionMismatch` (Check for
+  updates opens Settings › About); on iOS a browser waiting with `kDNSServiceErr_PolicyDenied`
+  (`onLocalNetwork`) shows `LocalNetworkOff`, which clears itself once the browser turns ready
+  (the sheet browses while open). The simulator doesn't enforce Local Network access: set
+  `sessionStore.localNetworkDenied` with the sheet open to see it. `welcome` carries the token, so
+  a guest let in from Nearby reconnects and rejoins without asking; the host drops a phone's old
+  connection when it says hello again.
 - Play here instead (a guest): with others listening it starts hosting and sends `takeOver`
   with its port and token; the host sends the others `migrate` (they reconnect without stopping
   the music, re-learning the clock), then stops hosting and pauses. Alone, the guest just keeps

@@ -33,6 +33,8 @@ type SessionState = {
   onLan: boolean | null;
   /** Android: the hotspot this phone runs for Listen Together */
   hotspot: { ssid: string; password: string } | null;
+  /** iOS: Local Network access is off, so nothing on the Wi-Fi can be found or joined */
+  localNetworkDenied: boolean;
 };
 
 type SessionStore = SessionState & {
@@ -53,6 +55,7 @@ type SessionStore = SessionState & {
   clearEnded: () => void;
   setOnLan: (onLan: boolean) => void;
   setHotspot: (hotspot: { ssid: string; password: string } | null) => void;
+  setLocalNetworkDenied: (denied: boolean) => void;
 };
 
 const EMPTY_SESSION = {
@@ -73,6 +76,7 @@ export const useSessionStore = create<SessionStore>((set) => ({
   ended: null,
   onLan: null,
   hotspot: null,
+  localNetworkDenied: false,
 
   setRole: (role, hostName) =>
     set((s) =>
@@ -104,4 +108,5 @@ export const useSessionStore = create<SessionStore>((set) => ({
   clearEnded: () => set({ ended: null }),
   setOnLan: (onLan) => set({ onLan }),
   setHotspot: (hotspot) => set({ hotspot }),
+  setLocalNetworkDenied: (localNetworkDenied) => set({ localNetworkDenied }),
 }));

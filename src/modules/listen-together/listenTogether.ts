@@ -21,6 +21,8 @@ type ListenTogetherEvents = {
   onClock: (event: { offsetMs: number; roundTripMs: number }) => void;
   /** A song file coming from the host, in bytes */
   onFileProgress: (event: { songId: string; received: number; total: number }) => void;
+  /** iOS: whether Local Network access is off (the browser waits, denied), or back on */
+  onLocalNetwork: (event: { denied: boolean }) => void;
 };
 
 type ListenTogetherModule = EventEmitter<ListenTogetherEvents> & {

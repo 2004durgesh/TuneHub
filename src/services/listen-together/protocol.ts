@@ -30,6 +30,8 @@ export type HostMessage =
       state: PlaybackSnapshot;
       upcoming: Song[];
       files?: FileAccess;
+      /** The session's token, so a guest let in from Nearby can reconnect without asking */
+      token?: string;
     }
   | { t: 'pending' }
   | { t: 'state'; state: PlaybackSnapshot }
@@ -121,6 +123,7 @@ export function parseHostMessage(line: string): HostMessage | null {
             state: message.state,
             upcoming: message.upcoming,
             files: isFileAccess(message.files) ? message.files : undefined,
+            token: isString(message.token) ? message.token : undefined,
           }
         : null;
     case 'pending':

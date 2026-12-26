@@ -8,4 +8,5 @@ enum ListenTogetherEvent {
   static let disconnected = "onDisconnected"
   static let clock = "onClock"
   static let fileProgress = "onFileProgress"
+  static let localNetwork = "onLocalNetwork"
 }

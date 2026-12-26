@@ -93,7 +93,9 @@ export function MiniBar({ width, palette, onExpand }: Props) {
             </View>
           ) : (
             <Text style={[styles.subtitle, { color: tones.secondaryText }]} numberOfLines={1}>
-              {currentSong.artistName}
+              {playbackState === 'paused'
+                ? `${currentSong.artistName} · Paused`
+                : currentSong.artistName}
             </Text>
           )}
         </View>

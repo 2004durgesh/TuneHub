@@ -2,8 +2,11 @@ import Foundation
 import Network
 
 /// Finds TuneHub devices advertising on the local network (Bonjour, `_tunehub._tcp`) and reports each with its TXT
-/// record (`emit`). Everything it holds is touched only on its serial queue.
+/// record (`emit`), and whether iOS lets it look (Local Network access). Everything it holds is touched only on its
+/// serial queue.
 final class ServiceBrowser {
+  // kDNSServiceErr_PolicyDenied: Local Network access is off for the app
+  private static let policyDenied: DNSServiceErrorType = -65570
   private let queue = DispatchQueue(label: "tunehub.listen-together.browser")
   private let emit: ListenTogetherEmit
   private var browser: NWBrowser?
@@ -22,11 +25,7 @@ final class ServiceBrowser {
         using: SessionParameters.tcp()
       )
       created.browseResultsChangedHandler = { [weak self] _, changes in self?.report(changes) }
-      created.stateUpdateHandler = { [weak self] state in
-        if case .failed = state {
-          self?.restart()
-        }
-      }
+      created.stateUpdateHandler = { [weak self] state in self?.handle(state) }
       self.browser = created
       created.start(queue: self.queue)
     }
@@ -36,6 +35,20 @@ final class ServiceBrowser {
     queue.async {
       self.browser?.cancel()
       self.browser = nil
+    }
+  }
+
+  private func handle(_ state: NWBrowser.State) {
+    switch state {
+    case .ready:
+      emit(ListenTogetherEvent.localNetwork, ["denied": false])
+    case let .waiting(.dns(code)) where code == Self.policyDenied:
+      // It stays waiting, and turns ready once access is allowed in Settings
+      emit(ListenTogetherEvent.localNetwork, ["denied": true])
+    case .failed:
+      restart()
+    default:
+      break
     }
   }
 

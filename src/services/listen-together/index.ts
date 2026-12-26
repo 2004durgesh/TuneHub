@@ -54,6 +54,9 @@ function wire() {
   });
   listenTogether.addListener('onClock', (clock) => guest.onClock(clock));
   listenTogether.addListener('onFileProgress', (progress) => guest.onFileProgress(progress));
+  listenTogether.addListener('onLocalNetwork', ({ denied }) =>
+    emitSession({ type: 'localNetwork', denied }),
+  );
   host.onTakenOver((by) => void takenOver(by));
   listenTogether.addListener('onServiceFound', (service) => {
     const device = toNearbyDevice(service);

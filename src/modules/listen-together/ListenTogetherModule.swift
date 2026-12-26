@@ -24,7 +24,8 @@ final class ListenTogetherModule: Module {
       ListenTogetherEvent.message,
       ListenTogetherEvent.disconnected,
       ListenTogetherEvent.clock,
-      ListenTogetherEvent.fileProgress
+      ListenTogetherEvent.fileProgress,
+      ListenTogetherEvent.localNetwork
     )
 
     Function("now") { MonotonicClock.nowMs() }

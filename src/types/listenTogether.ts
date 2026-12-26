@@ -40,8 +40,11 @@ export type SessionEvent =
   | { type: 'hosting'; invite: SessionInvite | null }
   | { type: 'joining'; hostName: string | null; listeners?: number }
   | { type: 'pending'; hostName: string | null }
-  /** In the session; `moved` when it followed a guest who took the session over */
-  | { type: 'joined'; hostName: string; moved?: boolean }
+  /**
+   * In the session; `moved` when it followed a guest who took the session over, `back` when it
+   * reconnected after a drop
+   */
+  | { type: 'joined'; hostName: string; moved?: boolean; back?: boolean }
   | { type: 'left' }
   | { type: 'ended'; reason: SessionEndReason; hostName: string | null }
   | { type: 'peer'; peer: SessionPeer }
@@ -63,4 +66,6 @@ export type SessionEvent =
   /** This guest took the session over ("Play here instead"), hosting the others or on its own */
   | { type: 'tookOver'; hosting: boolean }
   /** As the host: a guest took the session over, so playback stopped here */
-  | { type: 'takenOver'; by: string };
+  | { type: 'takenOver'; by: string }
+  /** iOS: Local Network access is off for TuneHub (or back on) */
+  | { type: 'localNetwork'; denied: boolean };

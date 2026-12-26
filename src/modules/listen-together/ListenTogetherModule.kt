@@ -42,6 +42,7 @@ class ListenTogetherModule : Module() {
       ListenTogetherEvent.DISCONNECTED,
       ListenTogetherEvent.CLOCK,
       ListenTogetherEvent.FILE_PROGRESS,
+      ListenTogetherEvent.LOCAL_NETWORK,
     )
 
     Function("now") { MonotonicClock.nowMs() }

@@ -203,6 +203,7 @@ export async function allow(peerId: string) {
     state,
     upcoming,
     files: files ?? undefined,
+    token,
   });
   void readvertise();
 }
@@ -237,6 +238,13 @@ function greet(guest: Guest, version: number, id: string, name: string, invite?:
   }
   guest.deviceId = id;
   guest.name = name;
+  // The same phone back after a drop: its old connection may not have noticed yet
+  guests.forEach((other, peerId) => {
+    if (peerId === guest.peerId || other.deviceId !== id) return;
+    guests.delete(peerId);
+    emitSession({ type: 'peerLeft', peerId });
+    native().kick(peerId);
+  });
   if (invite === token) {
     void allow(guest.peerId);
     return;

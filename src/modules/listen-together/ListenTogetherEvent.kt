@@ -10,4 +10,5 @@ internal object ListenTogetherEvent {
   const val DISCONNECTED = "onDisconnected"
   const val CLOCK = "onClock"
   const val FILE_PROGRESS = "onFileProgress"
+  const val LOCAL_NETWORK = "onLocalNetwork"
 }

@@ -1,3 +1,4 @@
+import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Platform, ScrollView, Share, useWindowDimensions, View } from 'react-native';
 
@@ -9,6 +10,7 @@ import {
   joinCode,
   joinSession,
   ownLanAddress,
+  ownerName,
   scanForInvite,
   startHosting,
   startHotspot,
@@ -28,9 +30,11 @@ import { HostingSession } from './HostingSession';
 import { HotspotView } from './HotspotView';
 import { IdleSession } from './IdleSession';
 import { JoinWithCode } from './JoinWithCode';
+import { LocalNetworkOff } from './LocalNetworkOff';
 import { NoWifi } from './NoWifi';
 import { PersonalHotspot } from './PersonalHotspot';
 import { sessionStyles } from './sessionStyles';
+import { VersionMismatch } from './VersionMismatch';
 
 type Props = { visible: boolean; onClose: () => void };
 
@@ -61,6 +65,9 @@ export function ListenTogetherSheet({ visible, onClose }: Props) {
   const { height } = useWindowDimensions();
   const [view, setView] = useState<'main' | 'code' | 'personalHotspot'>('main');
   const ended = useSessionStore((s) => s.ended);
+  const clearEnded = useSessionStore((s) => s.clearEnded);
+  const localNetworkDenied = useSessionStore((s) => s.localNetworkDenied);
+  const router = useRouter();
   const onLan = useSessionStore((s) => s.onLan);
   const hotspot = useSessionStore((s) => s.hotspot);
   const setOnLan = useSessionStore((s) => s.setOnLan);
@@ -103,9 +110,12 @@ export function ListenTogetherSheet({ visible, onClose }: Props) {
   // it from the half-swapped content (a collapsed sheet, just its handle)
   useEffect(() => {
     if (visible) return;
-    const timer = setTimeout(() => setView('main'), SHEET_CLOSE_MS);
+    const timer = setTimeout(() => {
+      setView('main');
+      clearEnded();
+    }, SHEET_CLOSE_MS);
     return () => clearTimeout(timer);
-  }, [visible]);
+  }, [visible, clearEnded]);
 
   // Looks for nearby sessions while open; the first open makes this device visible too (and is
   // when iOS asks for local network access)
@@ -196,6 +206,12 @@ export function ListenTogetherSheet({ visible, onClose }: Props) {
       });
   };
 
+  // Settings › About checks for a newer release; the player collapses as it opens
+  const checkForUpdates = () => {
+    onClose();
+    setTimeout(() => router.push('/settings/about'), SHEET_CLOSE_MS);
+  };
+
   const content =
     role === 'hosting' ? (
       <HostingSession onShareInvite={shareInvite} />
@@ -203,6 +219,14 @@ export function ListenTogetherSheet({ visible, onClose }: Props) {
       <GuestSession />
     ) : role === 'joining' || role === 'pending' ? (
       <AskingSession />
+    ) : ended?.reason === 'version' ? (
+      <VersionMismatch
+        host={ended.hostName ? ownerName(ended.hostName) : 'The host'}
+        onCheckUpdates={checkForUpdates}
+        onDismiss={onClose}
+      />
+    ) : localNetworkDenied ? (
+      <LocalNetworkOff onDismiss={onClose} />
     ) : view === 'code' ? (
       <JoinWithCode
         key={failedCode?.code ?? 'new'}

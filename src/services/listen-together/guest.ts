@@ -41,6 +41,11 @@ const MAX_NUDGE = 0.03;
 const MAX_SEEK_LEAD_MS = 1500;
 // A connection can open without the host behind it (a router or emulator NAT answering for it)
 const ANSWER_TIMEOUT_MS = 6000;
+// Three missed heartbeats: the host went quiet without closing the connection (its Wi-Fi dropped)
+const HOST_SILENCE_MS = 6000;
+// After a drop, reconnecting this long with the music playing on before the session counts as lost
+const RETRY_MS = 10000;
+const RETRY_GAP_MS = 2000;
 
 let active = false;
 let hostName: string | null = null;
@@ -65,6 +70,10 @@ let shownFetch: Song | null = null;
 let moving = false;
 // This device took the session over and waits for the old host to let go of the connection
 let handingOver: (() => void) | null = null;
+let lastHeardAt = 0;
+// Reconnecting after a drop; `welcomed` ends a try
+let reconnecting = false;
+let welcomed: (() => void) | null = null;
 
 function native() {
   if (!listenTogether) throw new Error('Listen Together needs a newer app build');
@@ -95,9 +104,16 @@ export async function join(target: {
   if (!(await connect(target.host, target.port, target.token))) {
     active = false;
     emitSession({ type: 'ended', reason: 'unreachable', hostName });
+    return;
   }
+  awaitAnswer();
 }
 
+function awaitAnswer() {
+  answerTimer = setTimeout(() => void end('unreachable'), ANSWER_TIMEOUT_MS);
+}
+
+// Connects and says hello; the host answers with welcome (or pending, without a token)
 async function connect(host: string, port: number, token?: string): Promise<boolean> {
   try {
     await native().connect(host, port);
@@ -113,7 +129,6 @@ async function connect(host: string, port: number, token?: string): Promise<bool
       token,
     }),
   );
-  answerTimer = setTimeout(() => void end('unreachable'), ANSWER_TIMEOUT_MS);
   return true;
 }
 
@@ -180,6 +195,7 @@ export function react(emoji: string) {
 export function onHostLine(line: string) {
   const message = parseHostMessage(line);
   if (!active || !message) return;
+  lastHeardAt = Date.now();
   switch (message.t) {
     case 'welcome':
       answered();
@@ -187,6 +203,8 @@ export function onHostLine(line: string) {
       state = message.state;
       upcoming = message.upcoming;
       files = message.files && joined ? { ...message.files, host: joined.host } : null;
+      // Let in from Nearby without one: with it, a reconnect or Rejoin needn't ask again
+      if (joined && message.token) joined.token = message.token;
       if (joined) {
         rememberSession({
           address: joined.host,
@@ -195,8 +213,15 @@ export function onHostLine(line: string) {
           hostName,
         });
       }
-      emitSession({ type: 'joined', hostName, moved: moving || undefined });
+      emitSession({
+        type: 'joined',
+        hostName,
+        moved: moving || undefined,
+        back: reconnecting || undefined,
+      });
       moving = false;
+      reconnecting = false;
+      welcomed?.();
       emitListeners(message.state);
       startFollowing();
       void mirrorQueue();
@@ -243,8 +268,43 @@ async function moveTo(next: Extract<HostMessage, { t: 'migrate' }>) {
   joined = { host: next.host, port: next.port, token: next.token };
   emitSession({ type: 'migrated', hostName: next.hostName });
   await setPlaybackSpeed(1);
-  if (!(await connect(next.host, next.port, next.token))) await end('unreachable');
+  if (await connect(next.host, next.port, next.token)) awaitAnswer();
+  else await end('unreachable');
 }
+
+// The connection dropped or the host went quiet: try it again for a while (a Wi-Fi blip), the music
+// playing on, before the session counts as lost.
+async function reconnect() {
+  if (!active || moving || reconnecting || !joined) return;
+  reconnecting = true;
+  if (follower) clearInterval(follower);
+  follower = null;
+  state = null;
+  // The host may have restarted, with another clock
+  offsetMs = null;
+  emitSession({ type: 'sync', driftMs: null });
+  await setPlaybackSpeed(1);
+  const target = joined;
+  const deadline = Date.now() + RETRY_MS;
+  while (reconnecting && Date.now() < deadline) {
+    const welcome = new Promise<void>((resolve) => {
+      welcomed = resolve;
+    });
+    if (await connect(target.host, target.port, target.token)) {
+      await Promise.race([welcome, sleep(RETRY_GAP_MS)]);
+    } else {
+      await sleep(RETRY_GAP_MS);
+    }
+    welcomed = null;
+  }
+  if (!reconnecting) return;
+  reconnecting = false;
+  await end('lost');
+}
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+const hostWentQuiet = () => state !== null && Date.now() - lastHeardAt > HOST_SILENCE_MS;
 
 /** Progress of a song file coming from the host */
 export function onFileProgress({
@@ -308,7 +368,7 @@ export function onClock(clock: { offsetMs: number }) {
 
 export function onDisconnected() {
   if (handingOver) handingOver();
-  else if (active && !moving) void end('lost');
+  else if (active && !moving && !reconnecting) void reconnect();
 }
 
 async function end(reason: SessionEndReason) {
@@ -325,6 +385,8 @@ async function stop() {
   if (state) markSessionLeft();
   active = false;
   moving = false;
+  reconnecting = false;
+  welcomed = null;
   answered();
   if (follower) clearInterval(follower);
   follower = null;
@@ -340,7 +402,10 @@ async function stop() {
 
 function startFollowing() {
   if (follower) clearInterval(follower);
-  follower = setInterval(() => void follow(), FOLLOW_MS);
+  follower = setInterval(() => {
+    if (hostWentQuiet()) void reconnect();
+    else void follow();
+  }, FOLLOW_MS);
   void follow();
   prefetchNext();
 }
