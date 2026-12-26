@@ -1,5 +1,6 @@
 import { StyleSheet, Text, View } from 'react-native';
 
+import { AppIcon } from '@/components/app-icon';
 import { Artwork } from '@/components/Artwork';
 import { ThemedButton } from '@/components/native/button/ThemedButton';
 import { ThemedIconButton } from '@/components/native/button/ThemedIconButton';
@@ -29,8 +30,6 @@ type Props = { onShareInvite: () => void };
 
 const QR_SIZE = 160;
 
-const listeningLabel = (count: number) => (count === 1 ? '1 listening' : `${count} listening`);
-
 function confirmEnd(listening: SessionPeer[], song: string | undefined) {
   const names = listening.map((peer) => peer.name);
   const who =
@@ -57,25 +56,24 @@ export function HostingSession({ onShareInvite }: Props) {
   const pending = peers.filter((peer) => peer.status === 'pending');
   const listening = peers.filter((peer) => peer.status === 'listening');
   const code = invite ? joinCode(invite) : null;
-  const subtitle = [
-    song,
-    listeningLabel(listening.length),
-    pending.length > 0 && `${pending.length} waiting`,
-  ]
-    .filter(Boolean)
-    .join(' · ');
 
   return (
     <View>
-      <Text style={sessionStyles.title}>You&apos;re hosting</Text>
-      <Text style={sessionStyles.subtitle}>{subtitle}</Text>
-
       {invite ? (
         <>
           <View style={styles.qrCard}>
             <QrCode value={inviteLink(invite)} size={QR_SIZE} color={colors.onAccent} />
           </View>
-          {code && <Text style={styles.code}>{code}</Text>}
+          {code && (
+            <Text style={styles.code}>
+              {code.split('·').map((part, index) => (
+                <Text key={`${index}-${part}`}>
+                  {index > 0 && <Text style={styles.codeDot}>·</Text>}
+                  {part}
+                </Text>
+              ))}
+            </Text>
+          )}
           <Text style={[sessionStyles.subtitle, styles.center]}>
             Scan with any camera, or type this code
           </Text>
@@ -84,7 +82,6 @@ export function HostingSession({ onShareInvite }: Props) {
               label="Share invite"
               icon="share"
               variant="tonal"
-              size="compact"
               fill
               onPress={onShareInvite}
             />
@@ -147,7 +144,7 @@ export function HostingSession({ onShareInvite }: Props) {
               <SessionRow
                 key={request.id}
                 leading={
-                  <Artwork uri={request.song.artworkSmall} size={40} borderRadius={radii.xs} />
+                  <Artwork uri={request.song.artworkSmall} size={44} borderRadius={radii.sm} />
                 }
                 title={request.song.title}
                 subtitle={`From ${request.from}`}
@@ -178,6 +175,7 @@ export function HostingSession({ onShareInvite }: Props) {
       <Text style={sessionStyles.sectionLabel}>Session</Text>
       <View style={sessionStyles.card}>
         <SessionRow
+          leading={<AppIcon name="autoAccept" size={22} color={colors.accent} />}
           title="Auto-accept requests"
           subtitle="Add requests to Up next right away"
           wrap
@@ -191,6 +189,7 @@ export function HostingSession({ onShareInvite }: Props) {
           }
         />
         <SessionRow
+          leading={<AppIcon name="lock" size={22} color={colors.accent} />}
           title="Invite only"
           subtitle="No Nearby joins. Only your code, QR or link gets in"
           wrap
@@ -200,6 +199,7 @@ export function HostingSession({ onShareInvite }: Props) {
           }
         />
         <SessionRow
+          leading={<AppIcon name="resetCode" size={22} color={colors.accent} />}
           title="Reset code"
           subtitle={
             code ? `${code}, its QR and links stop working` : 'Old QR codes and links stop working'
@@ -238,6 +238,9 @@ const styles = StyleSheet.create({
     letterSpacing: 4,
     color: colors.text,
     textAlign: 'center',
+  },
+  codeDot: {
+    color: colors.accent,
   },
   center: {
     textAlign: 'center',

@@ -11,7 +11,7 @@ import { useSessionLabel } from '@/hooks/useListenTogether';
 import { MINI_PLAYER_HEIGHT } from '@/hooks/useMiniPlayerPlacement';
 import { getPlayedFraction, subscribePlayedFraction, usePlayer } from '@/hooks/usePlayer';
 import { usePlayerStore, useSettingsStore } from '@/store';
-import { colors, playerTones, spacing, timings, typography } from '@/theme';
+import { colors, fonts, playerTones, spacing, timings, typography } from '@/theme';
 import type { ArtworkColors } from '@/types';
 
 const PROGRESS_HEIGHT = 2;
@@ -85,8 +85,8 @@ export function MiniBar({ width, palette, onExpand }: Props) {
             </Text>
           ) : sessionLabel ? (
             <View style={styles.session}>
-              <AppIcon name="listenTogether" size={13} color={colors.accent} />
-              <Text style={[styles.subtitle, { color: tones.secondaryText }]} numberOfLines={1}>
+              <AppIcon name="listenTogether" size={14} color={colors.accent} />
+              <Text style={[styles.subtitle, styles.sessionText]} numberOfLines={1}>
                 {sessionLabel}
               </Text>
             </View>
@@ -173,6 +173,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.xxs,
+  },
+  sessionText: {
+    fontFamily: fonts.semiBold,
+    color: colors.onAccentContainer,
   },
   subtitle: {
     ...typography.metadata,

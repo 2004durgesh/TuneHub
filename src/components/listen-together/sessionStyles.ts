@@ -8,6 +8,11 @@ export const sessionStyles = StyleSheet.create({
     paddingHorizontal: spacing.ml,
     paddingTop: spacing.xs,
   },
+  pinned: {
+    paddingHorizontal: spacing.ml,
+    paddingTop: spacing.xs,
+    paddingBottom: spacing.xxs,
+  },
   title: {
     fontFamily: fonts.displayBold,
     fontSize: 24,

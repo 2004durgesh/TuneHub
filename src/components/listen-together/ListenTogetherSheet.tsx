@@ -18,6 +18,7 @@ import { spacing } from '@/theme';
 
 import { AskingSession } from './AskingSession';
 import { GuestSession } from './GuestSession';
+import { HostingHeader } from './HostingHeader';
 import { HostingSession } from './HostingSession';
 import { IdleSession } from './IdleSession';
 import { JoinWithCode } from './JoinWithCode';
@@ -27,6 +28,10 @@ type Props = { visible: boolean; onClose: () => void };
 
 // The share sheet can't present over this one: close it, then share once it has animated away
 const SHEET_CLOSE_MS = 350;
+// Of the window: the sheet's handle and the system bars take the rest
+const MAX_HEIGHT = 0.82;
+// The hosting view's pinned title and subtitle, which the scrolling part makes room for
+const PINNED_HEADER = 64;
 
 /** Listen Together: start, join or run a session of phones playing in sync on the Wi-Fi */
 export function ListenTogetherSheet({ visible, onClose }: Props) {
@@ -73,7 +78,8 @@ export function ListenTogetherSheet({ visible, onClose }: Props) {
     onClose();
     setTimeout(() => {
       void Share.share({
-        message: `Listen with me on TuneHub${code ? ` (code ${code})` : ''}: ${inviteLink(invite)}`,
+        title: `Join my TuneHub session${code ? ` · ${code}` : ''}`,
+        message: `Join my TuneHub session${code ? ` · ${code}` : ''}\n${inviteLink(invite)}`,
       });
     }, SHEET_CLOSE_MS);
   };
@@ -120,8 +126,9 @@ export function ListenTogetherSheet({ visible, onClose }: Props) {
 
   return (
     <SheetModal key={opening} visible={visible} onClose={onClose}>
+      {role === 'hosting' && <HostingHeader />}
       <ScrollView
-        style={{ maxHeight: height * 0.85 }}
+        style={{ maxHeight: height * MAX_HEIGHT - (role === 'hosting' ? PINNED_HEADER : 0) }}
         contentContainerStyle={[sessionStyles.sheet, { paddingBottom: spacing.lg }]}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
