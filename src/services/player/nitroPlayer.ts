@@ -76,6 +76,16 @@ export async function setSpeed(s: number): Promise<void> {
 export const NOW_PLAYING_NAME = '__nowplaying__';
 let nowPlayingId: string | null = null;
 
+// Changing the now-playing playlist takes several native calls. Two at once (two quick taps, a
+// Listen Together guest's load and its queue mirror) deleted the playlist the other was loading,
+// so they run one after another.
+let queueWork: Promise<unknown> = Promise.resolve();
+function inOrder<T>(task: () => Promise<T>): Promise<T> {
+  const run = queueWork.then(task, task);
+  queueWork = run.catch(() => {});
+  return run;
+}
+
 /**
  * Ensure the dedicated now-playing playlist exists and return its id.
  * Looks it up by name first (survives module reloads), then creates it once.
@@ -97,12 +107,14 @@ async function ensureNowPlaying(): Promise<string> {
  * queue playlist each time to guarantee a clean slate. With `shuffle`, the
  * tapped song plays first and all the others follow in random order.
  */
-export async function playNow(songs: Song[], startIndex = 0, shuffle = false): Promise<void> {
-  if (songs.length === 0) return;
-  const playlistId = await loadQueue(songs, startIndex);
-  // Once loaded, the tapped song is the current track, which the shuffle pins first.
-  if (shuffle) await PlayerQueue.shufflePlaylist(playlistId);
-  await TrackPlayer.play();
+export function playNow(songs: Song[], startIndex = 0, shuffle = false): Promise<void> {
+  if (songs.length === 0) return Promise.resolve();
+  return inOrder(async () => {
+    const playlistId = await loadQueue(songs, startIndex);
+    // Once loaded, the tapped song is the current track, which the shuffle pins first.
+    if (shuffle) await PlayerQueue.shufflePlaylist(playlistId);
+    await TrackPlayer.play();
+  });
 }
 
 // Recreates the now-playing playlist with `songs` (a clean slate) and loads it at `startIndex`.
@@ -127,16 +139,18 @@ export function getNowPlayingSongIds(): string[] {
 }
 
 /** A Listen Together guest following its host: `songs` from `startIndex`, at `position`. */
-export async function loadSessionQueue(
+export function loadSessionQueue(
   songs: Song[],
   startIndex: number,
   position: number,
   playing: boolean,
 ): Promise<void> {
-  if (songs.length === 0) return;
-  await loadQueue(songs, startIndex);
-  if (position > 0) await TrackPlayer.seek(position);
-  if (playing) await TrackPlayer.play();
+  if (songs.length === 0) return Promise.resolve();
+  return inOrder(async () => {
+    await loadQueue(songs, startIndex);
+    if (position > 0) await TrackPlayer.seek(position);
+    if (playing) await TrackPlayer.play();
+  });
 }
 
 /** Where playback is and when: `atMs` is on `now`'s clock, halfway through the read. */
@@ -233,17 +247,21 @@ async function loadNowPlayingAt(trackId: string, position: number) {
  * Queue a song to play immediately after the current track.
  * Registers the track first so the temporary queue can resolve it by id.
  */
-export async function playNext(song: Song): Promise<void> {
-  const track = songToTrack(song);
-  await PlayerQueue.addTracksToPlaylist(await ensureNowPlaying(), [track]);
-  await TrackPlayer.playNext(track.id);
+export function playNext(song: Song): Promise<void> {
+  return inOrder(async () => {
+    const track = songToTrack(song);
+    await PlayerQueue.addTracksToPlaylist(await ensureNowPlaying(), [track]);
+    await TrackPlayer.playNext(track.id);
+  });
 }
 
 /** Append a song to the end of the up-next queue. */
-export async function addToUpNext(song: Song): Promise<void> {
-  const track = songToTrack(song);
-  await PlayerQueue.addTracksToPlaylist(await ensureNowPlaying(), [track]);
-  await TrackPlayer.addToUpNext(track.id);
+export function addToUpNext(song: Song): Promise<void> {
+  return inOrder(async () => {
+    const track = songToTrack(song);
+    await PlayerQueue.addTracksToPlaylist(await ensureNowPlaying(), [track]);
+    await TrackPlayer.addToUpNext(track.id);
+  });
 }
 
 /** Alias kept for call sites that think in terms of a generic "add to queue". */
@@ -278,7 +296,11 @@ export async function shuffleUpcoming(): Promise<void> {
  * Makes `upcoming` play after the current track, which keeps playing untouched: every other track
  * leaves the now-playing queue, then `upcoming` is appended. False when our queue isn't playing.
  */
-export async function replaceUpcoming(upcoming: Song[]): Promise<boolean> {
+export function replaceUpcoming(upcoming: Song[]): Promise<boolean> {
+  return inOrder(() => replaceUpcomingNow(upcoming));
+}
+
+async function replaceUpcomingNow(upcoming: Song[]): Promise<boolean> {
   const playlistId = PlayerQueue.getCurrentPlaylistId();
   const playlist = playlistId ? PlayerQueue.getPlaylist(playlistId) : null;
   if (!playlistId || playlist?.name !== NOW_PLAYING_NAME) return false;

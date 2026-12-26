@@ -17,7 +17,7 @@ import kotlinx.coroutines.withContext
  * the monotonic clock both sides time playback by. Messages are JSON lines JS writes and reads; clock sync is native.
  */
 class ListenTogetherModule : Module() {
-  private val emit: (String, Map<String, Any?>) -> Unit = { name, body -> sendEvent(name, body) }
+  private val emit: ListenTogetherEmit = { name, body -> sendEvent(name, body) }
   private val server = SessionServer(emit)
   private val client = SessionClient(emit)
   private val advertiserHolder = lazy { ServiceAdvertiser(context()) }
@@ -48,7 +48,7 @@ class ListenTogetherModule : Module() {
     Function("now") { MonotonicClock.nowMs() }
 
     // Lists network interfaces, so off the JS thread
-    AsyncFunction("lanAddress") { lanAddress() }
+    AsyncFunction("lanAddress") { LanAddress.current() }
 
     AsyncFunction("startServer") { preferredPort: Int -> server.start(preferredPort) }
 

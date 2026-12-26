@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AddToPlaylistSheet } from '@/components/AddToPlaylistSheet';
 import { AppIcon } from '@/components/app-icon';
 import { ListenTogetherSheet } from '@/components/listen-together/ListenTogetherSheet';
-import { REACTION_BAR_HEIGHT, ReactionBar } from '@/components/listen-together/ReactionBar';
+import { REACTION_BAR_HEIGHT, ReactionBar } from '@/components/listen-together/guest/ReactionBar';
 import { ThemedButton } from '@/components/native/button/ThemedButton';
 import { ThemedIconButton } from '@/components/native/button/ThemedIconButton';
 import { LinearProgress } from '@/components/native/progress/LinearProgress';

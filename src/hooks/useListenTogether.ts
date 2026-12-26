@@ -4,6 +4,7 @@ import { showToast } from '@/components/Toast';
 import {
   acceptRequest,
   allowGuest,
+  defaultDeviceName,
   getRecentSession,
   joinSession,
   listenTogetherAvailable,
@@ -13,7 +14,6 @@ import {
   subscribeSession,
   updateSessionConfig,
 } from '@/services/listen-together';
-import { defaultDeviceName } from '@/services/listen-together/identity';
 import { useSessionStore, useSettingsStore } from '@/store';
 import type { SessionEndReason, SessionEvent } from '@/types';
 

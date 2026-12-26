@@ -332,16 +332,25 @@ buttons in the player and mini bar, plus rgba overlays (`glass`, `panelGlass`, `
   for the port; JS never caches it. `kick` / `stopServer` close after queued writes flush, so a
   parting `ended` still arrives. iOS needs `NSLocalNetworkUsageDescription` + `NSBonjourServices`
   (`app.json` `ios.infoPlist`).
-- Only `src/services/listen-together/` imports the module: `protocol.ts` (messages, validation),
-  `host.ts` (state on every change + 2 s heartbeat, admission, requests), `guest.ts` (follows
-  snapshots: seeks past 250 ms, else nudges speed 1% per 10 ms up to 3% until within 15 ms,
-  learns how far ahead to seek; mirrors the host's queue — on welcome, on every `queue`, and
+- Layout, by feature in each of the three folders. The module: `ListenTogetherModule`, its
+  events and errors and `listenTogether.ts` at the root, then `clock/`, `session/` (socket
+  transport), `discovery/`, `files/`, `scanner/`, `hotspot/` — Kotlin and Swift side by side, every
+  Kotlin file in package `com.anonymous.tunehub.modules` (autolinking scans the folder recursively
+  and takes the package from the file; Xcode syncs `src/modules` recursively). The service: `index.ts`
+  (the only entry for the rest of the app), `session/` (host, guest, handoff), `joining/` (invite,
+  presence, hotspot), `shared/` (protocol, config, identity, events). The UI:
+  `ListenTogetherSheet.tsx`, then one folder per sheet view (`idle/`, `join/`, `host/`, `guest/`,
+  `hotspot/`, `problems/`) and `shared/` for what several use (rows, avatar, QR code, styles).
+- Only `src/services/listen-together/` imports the module: `shared/protocol.ts` (messages,
+  validation), `session/host.ts` (state on every change + 2 s heartbeat, admission, requests),
+  `session/guest.ts` (follows snapshots: seeks past 250 ms, else nudges speed 1% per 10 ms up to
+  3% until within 15 ms, learns how far ahead to seek; mirrors the host's queue — on welcome, on every `queue`, and
   after skipping to a queued song — then checks it: songs it queued before joining (nitro can't
   clear its temporary queue) make it reload the host's queue at the same spot, so Up next is the
   host's on every phone; ends as `unreachable` without an answer in 6 s; a dropped connection or
   6 s without a host message (three heartbeats) starts a 10 s silent reconnect with the saved
   token — the music plays on and it says "Back with X" — before ending as `lost`, whose toast
-  offers Rejoin), `presence.ts`, `invite.ts`. It reports through
+  offers Rejoin), `joining/presence.ts`, `joining/invite.ts`. It reports through
   `subscribeSession` events; `useListenTogetherBridge` (root layout) feeds `sessionStore`, shows
   the toasts, syncs settings (`syncOffsetMs`, `deviceName`, `visibleNearby`,
   `autoAcceptRequests`) and, on start, clears native state a reload or OTA restart left behind.

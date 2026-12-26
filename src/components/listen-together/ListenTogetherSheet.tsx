@@ -23,18 +23,18 @@ import { usePlayerStore, useSessionStore, useSettingsStore } from '@/store';
 import { colors, spacing } from '@/theme';
 import type { SessionInvite } from '@/types';
 
-import { AskingSession } from './AskingSession';
-import { GuestSession } from './GuestSession';
-import { HostingHeader } from './HostingHeader';
-import { HostingSession } from './HostingSession';
-import { HotspotView } from './HotspotView';
-import { IdleSession } from './IdleSession';
-import { JoinWithCode } from './JoinWithCode';
-import { LocalNetworkOff } from './LocalNetworkOff';
-import { NoWifi } from './NoWifi';
-import { PersonalHotspot } from './PersonalHotspot';
-import { sessionStyles } from './sessionStyles';
-import { VersionMismatch } from './VersionMismatch';
+import { AskingSession } from './join/AskingSession';
+import { GuestSession } from './guest/GuestSession';
+import { HostingHeader } from './host/HostingHeader';
+import { HostingSession } from './host/HostingSession';
+import { HotspotView } from './hotspot/HotspotView';
+import { IdleSession } from './idle/IdleSession';
+import { JoinWithCode } from './join/JoinWithCode';
+import { LocalNetworkOff } from './problems/LocalNetworkOff';
+import { NoWifi } from './hotspot/NoWifi';
+import { PersonalHotspot } from './hotspot/PersonalHotspot';
+import { sessionStyles } from './shared/sessionStyles';
+import { VersionMismatch } from './problems/VersionMismatch';
 
 type Props = { visible: boolean; onClose: () => void };
 

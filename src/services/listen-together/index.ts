@@ -1,18 +1,18 @@
 import { listenTogether } from '@/modules/listen-together/listenTogether';
 import { getNowPlayingSongIds, pause } from '@/services/player';
 import type { NearbyDevice, SessionInvite, Song } from '@/types';
-import { inviteFromLink } from './invite';
-import { configureSession, type SessionConfig } from './config';
-import * as guest from './guest';
-import * as handoff from './handoff';
-import * as host from './host';
-import { advertise, stopServer, toNearbyDevice } from './presence';
-import { emitSession } from './sessionEvents';
+import { inviteFromLink } from './joining/invite';
+import { configureSession, type SessionConfig } from './shared/config';
+import * as guest from './session/guest';
+import * as handoff from './session/handoff';
+import * as host from './session/host';
+import { advertise, stopServer, toNearbyDevice } from './joining/presence';
+import { emitSession } from './shared/sessionEvents';
 
-export { subscribeSession } from './sessionEvents';
-export { ownerName } from './identity';
-export { copyText, startHotspot, stopHotspot, wifiCode } from './hotspot';
-export type { Hotspot } from './hotspot';
+export { subscribeSession } from './shared/sessionEvents';
+export { defaultDeviceName, ownerName } from './shared/identity';
+export { copyText, startHotspot, stopHotspot, wifiCode } from './joining/hotspot';
+export type { Hotspot } from './joining/hotspot';
 export {
   getRecentSession,
   inviteLink,
@@ -20,8 +20,8 @@ export {
   normalizeCode,
   parseInvite,
   parseJoinCode,
-} from './invite';
-export type { RecentSession } from './invite';
+} from './joining/invite';
+export type { RecentSession } from './joining/invite';
 export type { SessionConfig };
 
 /** False in builds made before Listen Together (an OTA can reach them): hide the feature there */
