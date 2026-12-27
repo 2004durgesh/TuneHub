@@ -111,12 +111,15 @@ export async function playSongs(songs: Song[], startIndex = 0) {
 }
 
 /**
- * A list's Shuffle button. When the playing song is in the list it keeps playing and the rest of
- * the list follows it, shuffled; otherwise the list starts shuffled.
+ * A list's Shuffle button: turns shuffle on (the player and the list's header show it). When the
+ * playing song is in the list it keeps playing and the rest of the list follows it, shuffled;
+ * otherwise the list starts shuffled.
  */
 export async function shuffleSongs(songs: Song[]) {
   if (followingHost()) return;
-  const currentId = usePlayerStore.getState().currentSong?.id;
+  const { currentSong, setShuffle } = usePlayerStore.getState();
+  setShuffle(true);
+  const currentId = currentSong?.id;
   if (currentId != null && songs.some((song) => song.id === currentId)) {
     if (await replaceUpcoming(shuffled(songs))) return playService();
   }

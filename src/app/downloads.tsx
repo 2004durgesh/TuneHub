@@ -1,6 +1,6 @@
 import { Stack, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, SectionList, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { showAlert } from '@/components/native/alert/Alert';
 import { AddToPlaylistSheet } from '@/components/AddToPlaylistSheet';
@@ -9,8 +9,10 @@ import { Artwork } from '@/components/Artwork';
 import { DownloadStatus } from '@/components/DownloadStatus';
 import { ThemedIconButton } from '@/components/native/button/ThemedIconButton';
 import { ProgressRing } from '@/components/native/progress/ProgressRing';
+import { useHeaderInset } from '@/components/navigation/headers';
 import { SongActionSheet } from '@/components/SongActionSheet';
-import { SONG_LIST_WINDOW, SongRow } from '@/components/SongRow';
+import { LazyList } from '@/components/native/lazy-list/LazyList';
+import { SONG_ROW_HEIGHT, SongRow } from '@/components/SongRow';
 import { StatePanel } from '@/components/states/StatePanel';
 import {
   cancelCollectionDownloads,
@@ -38,6 +40,26 @@ type Header =
   | { type: 'none' };
 
 type Section = { key: string; header: Header; failed?: boolean; queue: Song[]; data: Download[] };
+
+// The sections as one native list: each one's header (when it has one), then its rows
+type Entry =
+  | { kind: 'header'; key: string; header: Exclude<Header, { type: 'none' }> }
+  | { kind: 'row'; key: string; download: Download; section: Section };
+
+function toEntries(sections: Section[]): Entry[] {
+  return sections.flatMap((section): Entry[] => {
+    const { header } = section;
+    const rows = section.data.map((download): Entry => ({
+      kind: 'row',
+      key: `${section.key}:${download.song.id}`,
+      download,
+      section,
+    }));
+    return header.type === 'none'
+      ? rows
+      : [{ kind: 'header', key: `header:${section.key}`, header }, ...rows];
+  });
+}
 
 // ── Collection headers ────────────────────────────────────────────────────────
 
@@ -154,6 +176,7 @@ function SavedHeader({ collection, items, expanded, onToggle }: SavedHeaderProps
 
 export default function DownloadsScreen() {
   const miniPlayerInset = useMiniPlayerInset();
+  const headerInset = useHeaderInset();
   const router = useRouter();
   const { downloads, byId, downloadSong, removeAllDownloads } = useDownloads();
   const collections = useDownloadCollections();
@@ -256,6 +279,33 @@ export default function DownloadsScreen() {
     ]);
   }
 
+  const entries = toEntries(sections);
+
+  function renderRow(download: Download, section: Section) {
+    const row = (
+      <SongRow
+        song={download.song}
+        subtitle={section.failed ? 'Failed · try again' : undefined}
+        onPress={(song) => {
+          const queue = section.queue;
+          void playSongs(
+            queue,
+            Math.max(
+              0,
+              queue.findIndex((s) => s.id === song.id),
+            ),
+          );
+        }}
+        onLongPress={setSelectedSong}
+        isPlaying={currentSongId === download.song.id}
+        rightElement={
+          <DownloadStatus download={download} onRetry={() => downloadSong(download.song)} />
+        }
+      />
+    );
+    return section.failed ? <View style={styles.failedRow}>{row}</View> : row;
+  }
+
   const header =
     completed.length > 0 ? (
       <Text style={styles.summary}>
@@ -293,15 +343,15 @@ export default function DownloadsScreen() {
           />
         </>
       ) : (
-        <SectionList
-          contentInsetAdjustmentBehavior="never"
-          sections={sections}
-          {...SONG_LIST_WINDOW}
-          ListHeaderComponent={header}
-          keyExtractor={(item) => item.song.id}
-          stickySectionHeadersEnabled={false}
-          renderSectionHeader={({ section }) => {
-            const h = section.header;
+        <LazyList
+          data={entries}
+          keyExtractor={(entry) => entry.key}
+          estimatedItemSize={SONG_ROW_HEIGHT}
+          header={<View style={{ paddingTop: headerInset + spacing.sm }}>{header}</View>}
+          bottomInset={spacing.xxl + miniPlayerInset}
+          renderItem={({ item: entry }) => {
+            if (entry.kind === 'row') return renderRow(entry.download, entry.section);
+            const h = entry.header;
             switch (h.type) {
               case 'group':
                 return <Text style={styles.groupLabel}>{h.label}</Text>;
@@ -316,36 +366,8 @@ export default function DownloadsScreen() {
                     onToggle={() => toggle(h.collection.id)}
                   />
                 );
-              case 'none':
-                return null;
             }
           }}
-          renderItem={({ item, section }) => {
-            const row = (
-              <SongRow
-                song={item.song}
-                subtitle={section.failed ? 'Failed · try again' : undefined}
-                onPress={(song) => {
-                  const queue = section.queue;
-                  void playSongs(
-                    queue,
-                    Math.max(
-                      0,
-                      queue.findIndex((s) => s.id === song.id),
-                    ),
-                  );
-                }}
-                onLongPress={setSelectedSong}
-                isPlaying={currentSongId === item.song.id}
-                rightElement={
-                  <DownloadStatus download={item} onRetry={() => downloadSong(item.song)} />
-                }
-              />
-            );
-            return section.failed ? <View style={styles.failedRow}>{row}</View> : row;
-          }}
-          contentContainerStyle={{ paddingBottom: spacing.xxl + miniPlayerInset }}
-          showsVerticalScrollIndicator={false}
         />
       )}
 

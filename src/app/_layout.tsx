@@ -11,6 +11,7 @@ import { UpdateAvailableSheet } from '@/components/UpdateAvailableSheet';
 import { UpdateToast } from '@/components/UpdateToast';
 import { useDownloadsBridge } from '@/hooks/useDownloads';
 import { useListenTogetherBridge } from '@/hooks/useListenTogether';
+import { BAR_HEADER, TRANSPARENT_HEADER } from '@/components/navigation/headers';
 import { useOtaUpdates } from '@/hooks/useOtaUpdates';
 import { useFinishLaunchAnimation } from '@/modules/launch-animation/launchAnimation';
 import { usePlayerBridge } from '@/hooks/usePlayer';
@@ -30,13 +31,6 @@ const NAV_THEME = {
     notification: colors.accent,
   },
 };
-
-// Screens with a solid native header (the hero screens keep theirs transparent).
-const OPAQUE_HEADER = {
-  headerShown: true,
-  headerStyle: { backgroundColor: colors.background },
-} as const;
-const TRANSPARENT_HEADER = { headerShown: true, headerTransparent: true } as const;
 
 export default function RootLayout() {
   usePlayerBridge();
@@ -71,16 +65,16 @@ export default function RootLayout() {
             <Stack.Screen name="(tabs)" />
             <Stack.Screen name="album/[id]" options={TRANSPARENT_HEADER} />
             <Stack.Screen name="artist/[id]" options={TRANSPARENT_HEADER} />
-            <Stack.Screen name="artist/[id]/songs" options={OPAQUE_HEADER} />
+            <Stack.Screen name="artist/[id]/songs" options={BAR_HEADER} />
             <Stack.Screen name="playlist/[id]" options={TRANSPARENT_HEADER} />
             <Stack.Screen name="playlist-detail/[id]" options={TRANSPARENT_HEADER} />
             <Stack.Screen name="liked-songs" />
             <Stack.Screen name="history" />
-            <Stack.Screen name="playlists" options={OPAQUE_HEADER} />
-            <Stack.Screen name="downloads" options={{ ...OPAQUE_HEADER, title: 'Downloads' }} />
-            <Stack.Screen name="settings/index" options={{ ...OPAQUE_HEADER, title: 'Settings' }} />
-            <Stack.Screen name="settings/playback" options={OPAQUE_HEADER} />
-            <Stack.Screen name="settings/about" options={OPAQUE_HEADER} />
+            <Stack.Screen name="playlists" options={BAR_HEADER} />
+            <Stack.Screen name="downloads" options={{ ...BAR_HEADER, title: 'Downloads' }} />
+            <Stack.Screen name="settings/index" options={{ ...BAR_HEADER, title: 'Settings' }} />
+            <Stack.Screen name="settings/playback" options={BAR_HEADER} />
+            <Stack.Screen name="settings/about" options={BAR_HEADER} />
             <Stack.Screen name="join" options={{ animation: 'none' }} />
             <Stack.Screen name="lab" options={{ animation: 'none' }} />
           </Stack>

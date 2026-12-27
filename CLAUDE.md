@@ -108,7 +108,9 @@ Map controls to `@expo/ui`:
   - iOS uses the universal `BottomSheet` with NO `snapPoints` (SwiftUI sizes it to content) and
     an `RNHostView` WITHOUT `matchContents` — there, `matchContents` collapses it to zero and
     the sheet won't open.
-  - `containerColor`/`contentColor` set the sheet's native background/foreground.
+  - `containerColor`/`contentColor` set the sheet's native background/foreground. iOS sets no
+    `containerColor`, so iOS 26 draws the sheet in Liquid Glass (a colour covers it). After Fast
+    Refresh an iOS sheet can open full height and opaque: cold-restart before judging it.
   - Two sheets still can't transition instantly (see the rule below).
 - Two Modals can't present at once on Android (and a modal can't present while another
   dismisses), and a toast draws under an open sheet. Whatever follows a sheet (another sheet, a
@@ -169,7 +171,7 @@ animation); `LinearProgress`; `BusyIndicator` — Compose `LoadingIndicator` / S
 `slider/` (`SeekSlider`), `list/` (`ThemedList`),
 `lazy-list/` (`LazyList`), `sheet/` (`SheetModal`), `text-input/` (`ThemedTextInput`), `icon/`
 (`useMaterialIconSource`: AppIcon names → image sources for Compose `Icon`, via expo-symbols'
-`unstable_getMaterialSymbolSourceAsync`). SwiftUI has no wavy slider through `@expo/ui`, so iOS
+`unstable_getMaterialSymbolSourceAsync`; `useHeaderIcon`: AppIcon names for native header buttons). SwiftUI has no wavy slider through `@expo/ui`, so iOS
 keeps its flat slider there.
 
 Metro picks `.ios.tsx` on iOS and the base file on Android. TypeScript checks against the
@@ -291,7 +293,8 @@ buttons in the player and mini bar, plus rgba overlays (`glass`, `panelGlass`, `
 - Shuffle is nitro-player's native `PlayerQueue.shufflePlaylist` (needs ≥ 1.7.0-alpha.5), via
   `shuffleUpcoming()`: the current track moves first and keeps playing, every other track is
   shuffled behind it. Shuffle is a mode — while it's on, `playNow` shuffles new lists the same way.
-- A list's Shuffle button calls `shuffleSongs(list)` (`src/hooks/usePlayer.ts`): when the playing
+- A list's Shuffle button calls `shuffleSongs(list)` (`src/hooks/usePlayer.ts`), which turns shuffle
+  on (the player's toggle and a list header's Shuffle show it): when the playing
   song is in the list it keeps playing and `replaceUpcoming` swaps everything else in the
   now-playing queue for the rest of the list, shuffled (no reload, so no restart); otherwise the
   list starts shuffled.
@@ -561,7 +564,7 @@ getStoredBundlePath(applicationContext)`, `AppDelegate.swift` returns
   `useArtworkImage`): one download + decode per URL shared by `ArtworkTransition` and
   `useArtworkColors`, and `usePlayerBridge` prefetches the up-next cover on every track change.
 - Vertical song lists (album, JioSaavn playlist, your playlist, liked songs, history, an artist's
-  songs) use
+  songs, downloads — its sections flattened into header and row entries) use
   `LazyList` (`src/components/native/lazy-list/`): Compose `LazyColumn.Items` / SwiftUI
   `LazyVStack.ForEach` recycle rows natively, each `SongRow` hosted in an
   `RNHostView matchContents={{ vertical: true }}`; `header` scrolls with the rows, `bottomInset`
@@ -579,11 +582,23 @@ getStoredBundlePath(applicationContext)`, `AppDelegate.swift` returns
   further loads until tapped. Pushed with the artist `name` param for its title.
 - Pushed screens use the native stack header, back button included (no custom `headerLeft`). The
   root `Stack` sets the shared look (centred title, `displayBold` 20, text tint, no shadow);
-  `_layout.tsx` gives solid screens `OPAQUE_HEADER` and hero screens `TRANSPARENT_HEADER`, and
-  actions go in `headerRight`. Only the tab roots draw their own large titles.
+  `_layout.tsx` gives bar screens `BAR_HEADER` and hero screens `TRANSPARENT_HEADER`
+  (`src/components/navigation/headers.ts`). Header actions are native `Stack.Toolbar` buttons
+  (`placement="right"`, the main one `variant="prominent"`), with icons from `useHeaderIcon`
+  (an SF Symbol on iOS, the Material Symbol as an image on Android, which takes no names); a toggle
+  shows its state with `selected` (iOS) and an accent `tintColor`, as the player's shuffle does.
+  Only the tab roots draw their own large titles.
+- `BAR_HEADER` is the native header as each platform draws it: solid on Android; on iOS clear over
+  the content, which blurs softly as it scrolls under (iOS 26's scroll edge effect,
+  `scrollEdgeEffects: { top: 'soft' }`; a titled bar defaults to a hard edge and a line). No
+  `headerBlurEffect` with it: RNScreens warns the two overlap. Content starts below the bar with
+  `useHeaderInset()` (the header's height on iOS, 0 on Android) where a list draws under the top
+  (`LazyList`, RN lists); the native grouped `List` keeps clear by itself. SwiftUI scroll views
+  (`LazyList`, `ThemedList`) set `scrollEdgeEffectStyle('soft', 'top')` themselves: the header's
+  option doesn't reach them.
 - Screens with a transparent header over a hero (album, playlist, artist) keep `title: ''` — the
   name is already in the hero, and a header title overlaps the artwork.
-- The other song lists (queue panel, downloads) are `FlatList`/`SectionList`: `SongRow` has a
+- The queue panel is a `FlatList` (it lives inside the player, under no header): `SongRow` has a
   fixed height (`SONG_ROW_HEIGHT`); spread `SONG_LIST_WINDOW` on them, and add
   `getItemLayout={songRowLayout}` when the list has no `ListHeaderComponent`.
 - `expo-image` defaults to a disk-only cache; `Artwork`/`ArtworkCard` use `cachePolicy="memory-disk"`.

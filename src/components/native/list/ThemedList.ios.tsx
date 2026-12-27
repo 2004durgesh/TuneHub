@@ -7,6 +7,7 @@ import {
   listRowBackground,
   refreshable,
   scrollContentBackground,
+  scrollEdgeEffectStyle,
 } from '@expo/ui/swift-ui/modifiers';
 
 import { colors, typography } from '@/theme';
@@ -20,6 +21,7 @@ export function ThemedList({ children, onRefresh, testID }: ListProps) {
       modifiers={[
         scrollContentBackground('hidden'),
         background(colors.background),
+        scrollEdgeEffectStyle('soft', 'top'),
         ...(onRefresh ? [refreshable(onRefresh)] : []),
       ]}
     >

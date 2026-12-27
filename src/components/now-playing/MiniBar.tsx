@@ -125,7 +125,7 @@ export function MiniBar({ width, palette, onExpand }: Props) {
           />
           {playbackState === 'buffering' && (
             <View style={styles.busy} pointerEvents="none">
-              <BusyIndicator size={PLAY_SIZE} color={tones.line} />
+              <BusyIndicator size={PLAY_SIZE} color={colors.accent} />
             </View>
           )}
         </View>
@@ -196,8 +196,11 @@ const styles = StyleSheet.create({
     width: PLAY_SIZE,
     height: PLAY_SIZE,
   },
+  // Centred: iOS's spinner is smaller than the button and would sit in its corner
   busy: {
     ...StyleSheet.absoluteFill,
+    alignItems: 'center',
+    justifyContent: 'center',
     opacity: 0.6,
   },
   progressTrack: {

@@ -1,5 +1,5 @@
 import { Host, LazyVStack, RNHostView, ScrollView } from '@expo/ui/swift-ui';
-import { ignoreSafeArea, padding } from '@expo/ui/swift-ui/modifiers';
+import { ignoreSafeArea, padding, scrollEdgeEffectStyle } from '@expo/ui/swift-ui/modifiers';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { EndReached } from './EndReached';
@@ -25,8 +25,12 @@ export function LazyList<T>({
   return (
     <Host style={styles.host} colorScheme="dark">
       {/* Callers pad for the safe area themselves (as on Android); SwiftUI's own top inset
-          doubled the gap above the header. */}
-      <ScrollView showsIndicators={false} modifiers={[ignoreSafeArea({ edges: 'top' })]}>
+          doubled the gap above the header. Rows going under a header bar blur softly, as the
+          header options ask (a titled bar's default is a hard edge and a line). */}
+      <ScrollView
+        showsIndicators={false}
+        modifiers={[ignoreSafeArea({ edges: 'top' }), scrollEdgeEffectStyle('soft', 'top')]}
+      >
         <LazyVStack spacing={0} modifiers={[padding({ bottom: bottomInset })]}>
           {header ? (
             <RNHostView matchContents={{ vertical: true }}>

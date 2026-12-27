@@ -53,7 +53,8 @@ export function SearchEntry() {
   return (
     <Pressable
       style={({ pressed }) => [styles.searchEntry, pressed && styles.pressed]}
-      onPress={() => router.push('/search')}
+      // A new value each tap: the Search tab focuses its field for it, keyboard up
+      onPress={() => router.push({ pathname: '/search', params: { focus: String(Date.now()) } })}
       accessibilityRole="search"
       accessibilityLabel="Search songs, artists, albums"
     >

@@ -4,23 +4,26 @@ import { StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { downloadedOnly } from '@/components/collection/collectionUtils';
 import { type AddingState, CollectionView } from '@/components/collection/CollectionView';
-import { ThemedButton } from '@/components/native/button/ThemedButton';
+import { useHeaderIcon } from '@/components/native/icon/useHeaderIcon';
 import { BusyIndicator } from '@/components/native/progress/BusyIndicator';
 import { EmptyState } from '@/components/states/EmptyState';
+import { useHeaderInset } from '@/components/navigation/headers';
 import { ErrorState } from '@/components/states/ErrorState';
 import { InlineError } from '@/components/states/InlineError';
 import { Skeleton, songRowShapes } from '@/components/states/Skeleton';
 import { useArtistSongs } from '@/hooks/queries';
 import { useOnline } from '@/hooks/useOnline';
 import { playSongs, shuffleSongs } from '@/hooks/usePlayer';
+import { usePlayerStore } from '@/store';
 import { colors, screenPadding, spacing } from '@/theme';
 import type { Song } from '@/types';
 
 function SongsSkeleton() {
   const { width: window } = useWindowDimensions();
+  const headerInset = useHeaderInset();
   const width = window - screenPadding * 2;
   return (
-    <View style={styles.skeleton}>
+    <View style={[styles.skeleton, { paddingTop: spacing.sm + headerInset }]}>
       <Skeleton
         shapes={songRowShapes(8, width)}
         width={width}
@@ -35,6 +38,11 @@ function SongsSkeleton() {
 export default function ArtistSongsScreen() {
   const { id, name } = useLocalSearchParams<{ id: string; name?: string }>();
   const router = useRouter();
+  const headerInset = useHeaderInset();
+  const playIcon = useHeaderIcon('play');
+  const shuffleIcon = useHeaderIcon('shuffle');
+  // Shows the shuffle mode, as the player's own shuffle button does
+  const shuffleOn = usePlayerStore((s) => s.shuffle);
   const online = useOnline();
 
   const {
@@ -87,29 +95,34 @@ export default function ArtistSongsScreen() {
     const index = song ? list.findIndex((s) => s.id === song.id) : 0;
     void playSongs(list, Math.max(index, 0));
   };
+  const handleShuffle = () => {
+    const list = playable();
+    if (list.length > 0) void shuffleSongs(list);
+  };
 
   return (
     <>
       {title}
+      <Stack.Toolbar placement="right">
+        <Stack.Toolbar.Button
+          icon={shuffleIcon}
+          selected={shuffleOn}
+          tintColor={shuffleOn ? colors.accent : undefined}
+          onPress={handleShuffle}
+        >
+          {shuffleOn ? 'Shuffle, on' : 'Shuffle'}
+        </Stack.Toolbar.Button>
+        <Stack.Toolbar.Button icon={playIcon} variant="prominent" onPress={() => handlePlay()}>
+          Play all
+        </Stack.Toolbar.Button>
+      </Stack.Toolbar>
       <CollectionView
         songs={songs}
         onPlay={(song) => handlePlay(song)}
         onEndReached={loadMore}
         adding={adding}
         setAdding={setAdding}
-        header={
-          <View style={styles.actions}>
-            <ThemedButton label="Play all" onPress={() => handlePlay()} />
-            <ThemedButton
-              label="Shuffle"
-              onPress={() => {
-                const list = playable();
-                if (list.length > 0) void shuffleSongs(list);
-              }}
-              variant="tonal"
-            />
-          </View>
-        }
+        header={<View style={{ height: spacing.sm + headerInset }} />}
         footer={
           isFetchingNextPage ? (
             <View style={styles.footer}>
@@ -130,16 +143,8 @@ export default function ArtistSongsScreen() {
 
 const styles = StyleSheet.create({
   skeleton: {
-    paddingTop: spacing.sm,
     paddingHorizontal: screenPadding,
     backgroundColor: colors.background,
-  },
-  actions: {
-    flexDirection: 'row',
-    gap: spacing.xs + 2,
-    paddingHorizontal: screenPadding,
-    paddingTop: spacing.sm,
-    paddingBottom: spacing.md,
   },
   footer: { alignItems: 'center', paddingVertical: spacing.lg },
   footerError: { marginHorizontal: screenPadding, marginVertical: spacing.md },

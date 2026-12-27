@@ -1,7 +1,16 @@
 import type { TextInputRef } from '@expo/ui';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
-import { FlatList, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import {
+  FlatList,
+  Keyboard,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  useWindowDimensions,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AddToPlaylistSheet } from '@/components/AddToPlaylistSheet';
@@ -89,6 +98,15 @@ function SearchScreen() {
   const inputRef = useRef<TextInputRef>(null);
   // Bumped to remount the field when its text is set from outside (history chips).
   const [inputKey, setInputKey] = useState(0);
+  // Opened from Home's search bar: ready to type, once per tap (not on every visit to the tab). The
+  // field mounts again focusing itself: `focus()` right after the tab switch comes before it's
+  // drawn, where Compose has no handler for it yet and SwiftUI drops it.
+  const { focus } = useLocalSearchParams<{ focus?: string }>();
+  const [focusRequest, setFocusRequest] = useState<{ for: string; key: number } | null>(null);
+  if (focus && focus !== focusRequest?.for) {
+    setFocusRequest({ for: focus, key: inputKey + 1 });
+    setInputKey(inputKey + 1);
+  }
   const audioQuality = useSettingsStore((s) => s.audioQuality);
   const online = useOnline();
   const currentSongId = useCurrentSongId();
@@ -140,6 +158,15 @@ function SearchScreen() {
     setQuery(q);
     setInputKey((k) => k + 1);
     runSearch(q);
+  }
+
+  // Android keeps the field focused after its back button puts the keyboard away, and focusing a
+  // focused field doesn't bring it back: it lets go first
+  function openKeyboard() {
+    const field = inputRef.current;
+    if (!field || Keyboard.isVisible()) return;
+    if (field.isFocused()) field.blur();
+    field.focus();
   }
 
   function clearField() {
@@ -364,11 +391,17 @@ function SearchScreen() {
         Search
       </Text>
 
-      <View style={[styles.searchBar, !idle && styles.searchBarActive]}>
+      {/* The whole bar focuses the field: the native field itself is only as tall as its text */}
+      <Pressable
+        style={[styles.searchBar, !idle && styles.searchBarActive]}
+        onPress={openKeyboard}
+        accessible={false}
+      >
         <AppIcon name="search" size={20} color={colors.textSecondary} />
         <ThemedTextInput
           key={inputKey}
           ref={inputRef}
+          autoFocus={focusRequest?.key === inputKey}
           containerStyle={styles.input}
           defaultValue={query}
           onChangeText={handleChangeText}
@@ -391,7 +424,7 @@ function SearchScreen() {
             />
           )
         )}
-      </View>
+      </Pressable>
 
       {/* Any touch here (tap or scroll) dismisses the keyboard. RN's Keyboard.dismiss only tracks
           RN TextInputs, so blur the native field directly. */}
