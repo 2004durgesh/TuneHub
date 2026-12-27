@@ -1,102 +1,100 @@
-import { listenTogether } from '@/modules/listen-together/listenTogether';
-import { getNowPlayingSongIds, pause } from '@/services/player';
+import {
+  listenTogether,
+  listenTogetherAvailable,
+  type ScanColors,
+} from '@/modules/listen-together/listenTogether';
+import { setSpeed } from '@/services/player';
 import type { NearbyDevice, SessionInvite, Song } from '@/types';
 import { inviteFromLink } from './joining/invite';
-import { configureSession, type SessionConfig } from './shared/config';
-import * as guest from './session/guest';
-import * as handoff from './session/handoff';
-import * as host from './session/host';
 import { advertise, stopServer, toNearbyDevice } from './joining/presence';
+import * as guest from './session/guest';
+import type { JoinOutcome } from './session/guest';
+import * as handoff from './session/handoff';
+import { clearFetchedFiles, onFileProgress } from './session/hostFiles';
+import * as host from './session/host';
+import { disconnectFromHost, onHostClock, onHostClosed, onHostMessage } from './session/hostLink';
+import { configureSession, type SessionConfig } from './shared/config';
 import { emitSession } from './shared/sessionEvents';
 
 export { subscribeSession } from './shared/sessionEvents';
-export { defaultDeviceName, ownerName } from './shared/identity';
-export { copyText, startHotspot, stopHotspot, wifiCode } from './joining/hotspot';
-export type { Hotspot } from './joining/hotspot';
+export { defaultDeviceName, hostOwner } from './shared/identity';
+export { canMakeHotspot, copyText, startHotspot, stopHotspot, wifiCode } from './joining/hotspot';
 export {
   getRecentSession,
   inviteLink,
   joinCode,
+  joinCodeParts,
   normalizeCode,
   parseInvite,
   parseJoinCode,
 } from './joining/invite';
-export type { RecentSession } from './joining/invite';
-export type { SessionConfig };
+export type { JoinOutcome, ScanColors, SessionConfig };
+export { listenTogetherAvailable };
 
-/** False in builds made before Listen Together (an OTA can reach them): hide the feature there */
-export const listenTogetherAvailable = listenTogether != null;
-
-let wired = false;
-let browsing = false;
-
-// The native events, once: guests' lines go to the host side, the host's ("host") to the guest side.
-function wire() {
-  if (wired || !listenTogether) return;
-  wired = true;
-  listenTogether.addListener('onPeerJoined', ({ peerId, address }) =>
-    host.onPeerJoined(peerId, address),
+if (listenTogetherAvailable) {
+  const native = listenTogether();
+  native.addListener('onPeerJoined', ({ peerId, address }) => host.onPeerJoined(peerId, address));
+  native.addListener('onPeerLeft', ({ peerId }) => host.onPeerLeft(peerId));
+  // A guest's line, or an idle device's server taking moved playback (a guest follows its host instead)
+  native.addListener('onMessage', ({ peerId, line }) => {
+    if (host.isHosting()) host.onGuestLine(peerId, line);
+    else if (!guest.isGuest()) void handoff.receive(peerId, line);
+  });
+  native.addListener('onHostMessage', ({ line }) => onHostMessage(line));
+  native.addListener('onDisconnected', onHostClosed);
+  native.addListener('onClock', ({ offsetMs }) => onHostClock(offsetMs));
+  native.addListener('onFileProgress', ({ songId, received, total }) =>
+    onFileProgress(songId, received, total),
   );
-  listenTogether.addListener('onPeerLeft', ({ peerId }) => host.onPeerLeft(peerId));
-  listenTogether.addListener('onMessage', ({ peerId, line }) => {
-    if (peerId === 'host') {
-      if (handoff.isMoving()) handoff.onReply(line);
-      else guest.onHostLine(line);
-    } else if (host.isHosting()) {
-      host.onGuestLine(peerId, line);
-    } else {
-      void handoff.receive(peerId, line);
-    }
-  });
-  listenTogether.addListener('onDisconnected', () => {
-    if (handoff.isMoving()) handoff.onDisconnected();
-    else guest.onDisconnected();
-  });
-  listenTogether.addListener('onClock', (clock) => guest.onClock(clock));
-  listenTogether.addListener('onFileProgress', (progress) => guest.onFileProgress(progress));
-  listenTogether.addListener('onLocalNetwork', ({ denied }) =>
+  native.addListener('onLocalNetwork', ({ denied }) =>
     emitSession({ type: 'localNetwork', denied }),
   );
-  host.onTakenOver((by) => void takenOver(by));
-  listenTogether.addListener('onServiceFound', (service) => {
+  native.addListener('onServiceFound', (service) => {
     const device = toNearbyDevice(service);
     if (device) emitSession({ type: 'nearby', device });
   });
-  listenTogether.addListener('onServiceLost', ({ id }) => emitSession({ type: 'nearbyLost', id }));
+  native.addListener('onServiceLost', ({ id }) => emitSession({ type: 'nearbyLost', id }));
 }
+
+let browsing = false;
+let reset: Promise<void> | null = null;
 
 /**
  * Native state outlives the JS that set it up (a reload, an OTA restart): a server still advertising
- * a session nobody runs, or a connection nobody follows. Clears it once, as the app starts.
+ * a session nobody runs, a connection nobody follows, a guest's speed nudge. Cleared once, before
+ * anything starts a session: a link that opened the app runs before the root layout's effects.
  */
-export async function resetListenTogether() {
-  if (!listenTogether) return;
-  await listenTogether.disconnect();
+export function resetListenTogether(): Promise<void> {
+  reset ??= clearNativeState().catch(() => {});
+  return reset;
+}
+
+async function clearNativeState() {
+  await disconnectFromHost();
   await stopServer();
-  await listenTogether.stopServingFiles();
-  await listenTogether.clearFetchedFiles(getNowPlayingSongIds());
+  await listenTogether().stopServingFiles();
+  await clearFetchedFiles();
+  await setSpeed(1);
 }
 
 export function updateSessionConfig(config: Partial<SessionConfig>) {
   configureSession(config);
 }
 
-export async function startHosting(currentSong: Song | null) {
-  wire();
+/** Starts a session around what's playing */
+export async function startHosting() {
+  await resetListenTogether();
   await guest.leave();
-  await host.startHosting(currentSong);
+  await host.startHosting();
 }
 
-export async function endSession() {
-  host.stopHosting();
-  await stopServer();
-  emitSession({ type: 'left' });
-}
+export const endSession = () => host.endHosting();
 
-export async function joinSession(invite: SessionInvite) {
-  wire();
-  if (host.isHosting()) await endSession();
-  await guest.join({
+/** Joins the session `invite` is for; how it turned out once in, left or ended (not while asking) */
+export async function joinSession(invite: SessionInvite): Promise<JoinOutcome> {
+  await resetListenTogether();
+  await host.endHosting();
+  return guest.join({
     host: invite.address,
     port: invite.port,
     token: invite.token,
@@ -106,9 +104,8 @@ export async function joinSession(invite: SessionInvite) {
 
 /** Joins a host found nearby; it asks its host to let this device in */
 export async function joinNearby(device: NearbyDevice) {
-  if (!device.address || !device.port) return;
-  wire();
-  if (host.isHosting()) await endSession();
+  await resetListenTogether();
+  await host.endHosting();
   await guest.join({
     host: device.address,
     port: device.port,
@@ -124,30 +121,20 @@ export const leaveSession = () => guest.leave();
  * listening it hosts them (they move to it); on its own it just keeps playing.
  */
 export async function playHereInstead() {
-  if (!guest.isGuest()) return;
   const others = guest.othersListening() > 0;
-  const song = guest.hostSong();
-  await guest.stopFollowing();
-  const invite = others ? await host.startHosting(song) : null;
-  if (!invite) emitSession({ type: 'left' });
-  emitSession({ type: 'tookOver', hosting: invite !== null });
-  await guest.handOver(invite && { port: invite.port, token: invite.token });
+  const handOver = await guest.stopFollowing();
+  if (!handOver) return;
+  const invite = others ? await host.startHosting() : null;
+  if (!host.isHosting()) emitSession({ type: 'left' });
+  emitSession({ type: 'tookOver', hosting: host.isHosting() });
+  await handOver(invite && { port: invite.port, token: invite.token });
 }
 
-// A guest took the session over: the others moved to it, and playback stops here.
-async function takenOver(by: string) {
-  host.stopHosting();
-  await stopServer();
-  await pause();
-  emitSession({ type: 'left' });
-  emitSession({ type: 'takenOver', by });
-}
-
-/** Moves playback to an idle device nearby; true once it plays there */
-export async function movePlayback(device: NearbyDevice, current: Song): Promise<boolean> {
+/** Moves what plays here to an idle device nearby; true once it plays there */
+export async function movePlayback(device: NearbyDevice): Promise<boolean> {
   if (host.isHosting() || guest.isGuest()) return false;
-  wire();
-  return handoff.moveTo(device, current);
+  await resetListenTogether();
+  return handoff.moveTo(device);
 }
 
 export const allowGuest = (peerId: string) => host.allow(peerId);
@@ -156,55 +143,57 @@ export const acceptRequest = (id: string) => host.acceptRequest(id);
 export const dismissRequest = (id: string) => host.dismissRequest(id);
 export const requestSong = (song: Song) => guest.requestSong(song);
 
-/** A new invite token; the old QR code, code and links stop working */
+/** A new invite token: the old QR code, code and links stop working */
 export const resetInviteToken = () => host.resetToken();
 
 /**
- * Scans a session's QR code: its invite, `cancelled`, `typeCode` (iOS's "Type a code instead") or
- * `other` for a QR code that isn't one. Rejects where the device can't scan or the camera isn't
- * allowed. `colors` style iOS's card.
+ * Scans a session's QR code: its invite, `cancelled`, `typeCode` (iOS's "Type a code instead"),
+ * `other` for a QR code that isn't one, `cameraDenied` (iOS) or `unavailable` where the device can't
+ * scan. `colors` style iOS's card.
  */
 export async function scanForInvite(
-  colors: Record<string, string>,
-): Promise<SessionInvite | 'cancelled' | 'typeCode' | 'other'> {
-  if (!listenTogether) return 'cancelled';
-  const text = await listenTogether.scanCode(colors);
-  if (text === null) return 'cancelled';
-  if (text === '#type-code') return 'typeCode';
-  return inviteFromLink(text) ?? 'other';
+  colors: ScanColors,
+): Promise<SessionInvite | 'cancelled' | 'typeCode' | 'other' | 'cameraDenied' | 'unavailable'> {
+  const result = await listenTogether()
+    .scanCode(colors)
+    .catch(() => 'unavailable' as const);
+  if (result === null) return 'cancelled';
+  if (result === 'unavailable') return result;
+  if (result.kind === 'text') return inviteFromLink(result.text) ?? 'other';
+  return result.kind;
 }
 
 /** The session's clock (monotonic ms): what positions and clock sync are timed by */
-export const sessionNow = (): number => (listenTogether ? listenTogether.now() : performance.now());
+export const sessionNow = (): number =>
+  listenTogetherAvailable ? listenTogether().now() : performance.now();
 
 /** A line in the system log, which any build keeps (the sync lab's output) */
 export function writeSystemLog(line: string) {
-  listenTogether?.log(line);
+  if (listenTogetherAvailable) listenTogether().log(line);
 }
 
 /** This device's address on the local network, for reading a typed join code */
-export async function ownLanAddress(): Promise<string | null> {
-  return listenTogether ? listenTogether.lanAddress() : null;
+export function ownLanAddress(): Promise<string | null> {
+  return listenTogether().lanAddress();
 }
 
 /** Looks for TuneHub devices on the Wi-Fi until `stopNearby` */
 export async function startNearby() {
-  if (!listenTogether || browsing) return;
-  wire();
+  if (browsing) return;
   browsing = true;
-  await listenTogether.startBrowsing();
+  await listenTogether().startBrowsing();
 }
 
 export async function stopNearby() {
-  if (!listenTogether || !browsing) return;
+  if (!browsing) return;
   browsing = false;
-  await listenTogether.stopBrowsing();
+  await listenTogether().stopBrowsing();
 }
 
-/** Advertises this device as idle so others can find it, or stops; a host stays advertised */
+/** Advertises this device as idle so others can find it (not while in a session), or stops; a host keeps its own */
 export async function setVisible(visible: boolean) {
-  if (!listenTogether || host.isHosting() || guest.isGuest()) return;
-  wire();
-  if (visible) await advertise('idle', 0);
-  else await stopServer();
+  await resetListenTogether();
+  if (host.isHosting()) return;
+  if (!visible) await stopServer();
+  else if (!guest.isGuest()) await advertise('idle', 0);
 }

@@ -12,23 +12,20 @@ import {
   dismissRequest,
   endSession,
   inviteLink,
-  joinCode,
+  joinCodeParts,
   resetInviteToken,
 } from '@/services/listen-together';
 import { usePlayerStore, useSessionStore, useSettingsStore } from '@/store';
-import { colors, fonts, radii, spacing } from '@/theme';
+import { colors, fonts, radii, spacing, typography } from '@/theme';
 import type { SessionPeer } from '@/types';
 
 import { Avatar } from '../shared/Avatar';
-import { QrCode } from '../shared/QrCode';
+import { QrCard } from '../shared/QrCard';
 import { SessionRow } from '../shared/SessionRow';
-import { SessionSwitch } from '../shared/SessionSwitch';
 import { SyncChip } from '../shared/SyncChip';
 import { sessionStyles } from '../shared/sessionStyles';
 
 type Props = { onShareInvite: () => void };
-
-const QR_SIZE = 160;
 
 function confirmEnd(listening: SessionPeer[], song: string | undefined) {
   const names = listening.map((peer) => peer.name);
@@ -49,24 +46,21 @@ export function HostingSession({ onShareInvite }: Props) {
   const requests = useSessionStore((s) => s.requests);
   const inviteOnly = useSessionStore((s) => s.inviteOnly);
   const setInviteOnly = useSessionStore((s) => s.setInviteOnly);
-  const setInviteToken = useSessionStore((s) => s.setInviteToken);
   const autoAccept = useSettingsStore((s) => s.autoAcceptRequests);
   const setAutoAccept = useSettingsStore((s) => s.setAutoAcceptRequests);
   const song = usePlayerStore((s) => s.currentSong?.title);
   const pending = peers.filter((peer) => peer.status === 'pending');
   const listening = peers.filter((peer) => peer.status === 'listening');
-  const code = invite ? joinCode(invite) : null;
+  const codeParts = invite ? joinCodeParts(invite) : null;
 
   return (
     <View>
       {invite ? (
         <>
-          <View style={styles.qrCard}>
-            <QrCode value={inviteLink(invite)} size={QR_SIZE} color={colors.onAccent} />
-          </View>
-          {code && (
+          <QrCard value={inviteLink(invite)} />
+          {codeParts && (
             <Text style={styles.code}>
-              {code.split('·').map((part, index) => (
+              {codeParts.map((part, index) => (
                 <Text key={`${index}-${part}`}>
                   {index > 0 && <Text style={styles.codeDot}>·</Text>}
                   {part}
@@ -99,7 +93,9 @@ export function HostingSession({ onShareInvite }: Props) {
               <Text style={styles.joinTitle} numberOfLines={1}>
                 {peer.name} wants to join
               </Text>
-              <Text style={styles.joinSubtitle}>Found your session on Nearby</Text>
+              <Text style={[sessionStyles.secondaryText, styles.onWarm]}>
+                Found your session on Nearby
+              </Text>
             </View>
           </View>
           <View style={styles.joinActions}>
@@ -180,13 +176,7 @@ export function HostingSession({ onShareInvite }: Props) {
           subtitle="Add requests to Up next right away"
           wrap
           divider
-          trailing={
-            <SessionSwitch
-              label="Auto-accept requests"
-              value={autoAccept}
-              onValueChange={setAutoAccept}
-            />
-          }
+          toggle={{ value: autoAccept, onValueChange: setAutoAccept }}
         />
         <SessionRow
           leading={<AppIcon name="lock" size={22} color={colors.accent} />}
@@ -194,18 +184,18 @@ export function HostingSession({ onShareInvite }: Props) {
           subtitle="No Nearby joins. Only your code, QR or link gets in"
           wrap
           divider
-          trailing={
-            <SessionSwitch label="Invite only" value={inviteOnly} onValueChange={setInviteOnly} />
-          }
+          toggle={{ value: inviteOnly, onValueChange: setInviteOnly }}
         />
         <SessionRow
           leading={<AppIcon name="resetCode" size={22} color={colors.accent} />}
           title="Reset code"
           subtitle={
-            code ? `${code}, its QR and links stop working` : 'Old QR codes and links stop working'
+            codeParts
+              ? `${codeParts.join('·')}, its QR and links stop working`
+              : 'Old QR codes and links stop working'
           }
           wrap
-          onPress={() => setInviteToken(resetInviteToken())}
+          onPress={resetInviteToken}
         />
       </View>
 
@@ -223,13 +213,6 @@ export function HostingSession({ onShareInvite }: Props) {
 }
 
 const styles = StyleSheet.create({
-  qrCard: {
-    alignSelf: 'center',
-    marginTop: spacing.md,
-    padding: spacing.ml,
-    borderRadius: radii.lg,
-    backgroundColor: colors.paper,
-  },
   code: {
     marginTop: spacing.md,
     fontFamily: fonts.displayExtraBold,
@@ -262,15 +245,10 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   joinTitle: {
-    fontFamily: fonts.bold,
-    fontSize: 16,
-    lineHeight: 22,
+    ...typography.bodyStrong,
     color: colors.onWarmContainer,
   },
-  joinSubtitle: {
-    fontFamily: fonts.regular,
-    fontSize: 14,
-    lineHeight: 20,
+  onWarm: {
     color: colors.onWarmContainer,
   },
   joinActions: {

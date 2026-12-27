@@ -6,8 +6,12 @@ export function setSessionFile(songId: string, uri: string) {
   files.set(songId, uri);
 }
 
-export function forgetSessionFiles() {
-  files.clear();
+/** Forgets every file but those of `songIds`, as their files are deleted */
+export function keepSessionFiles(songIds: string[]) {
+  const keep = new Set(songIds);
+  files.forEach((_, songId) => {
+    if (!keep.has(songId)) files.delete(songId);
+  });
 }
 
 export const sessionFileUri = (songId: string): string | null => files.get(songId) ?? null;

@@ -18,12 +18,13 @@ export {
   restoreNowPlaying,
   loadSessionQueue,
   getPositionSample,
+  getCurrentSong,
   getUpcomingSongs,
   skipToSong,
   getNowPlayingSongIds,
   speedChangeSlips,
 } from './nitroPlayer';
-export { setSessionFile, forgetSessionFiles, sessionFileUri } from './sessionFiles';
+export { setSessionFile, keepSessionFiles, sessionFileUri } from './sessionFiles';
 export type { RestoredPlayback, PositionSample } from './nitroPlayer';
 
 export { setEqualizerEnabled, applyEqualizerPreset, getEqualizerPresets } from './equalizer';

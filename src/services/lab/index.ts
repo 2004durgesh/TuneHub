@@ -2,6 +2,7 @@ import {
   endSession,
   joinSession,
   leaveSession,
+  parseInvite,
   playHereInstead,
   requestSong,
   sessionNow,
@@ -108,7 +109,7 @@ function pickSong(which: string | undefined): Song[] {
   return history.slice(start, start + 10);
 }
 
-/** One lab command (deep link query); settings commands are the route's */
+/** One lab command (deep link query); the route runs the settings ones */
 export async function runLabCommand(command: string, params: Record<string, string>) {
   const at = sessionNow();
   labLog(`c ${round(at)} ${command}`);
@@ -121,17 +122,15 @@ export async function runLabCommand(command: string, params: Record<string, stri
       const songs = pickSong(params.song);
       await playNow(songs);
       if (params.at) await seek(Number(params.at));
-      await startHosting(songs[0] ?? null);
+      await startHosting();
       break;
     }
-    case 'join':
-      await joinSession({
-        address: params.h,
-        port: Number(params.p),
-        token: params.t,
-        hostName: params.n ?? 'host',
-      });
+    case 'join': {
+      const invite = parseInvite(params);
+      if (invite) await joinSession(invite);
+      else labLog('join needs h, p and t');
       break;
+    }
     case 'leave':
       await leaveSession();
       break;

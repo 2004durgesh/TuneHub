@@ -2,8 +2,10 @@ import { listenTogether } from '@/modules/listen-together/listenTogether';
 import { downloadsDirectoryUri, localSongUri } from '@/services/downloads';
 import {
   addToUpNext,
+  getCurrentSong,
   getPositionSample,
   getUpcomingSongs,
+  pause,
   sessionFileUri,
   subscribePlayback,
 } from '@/services/player';
@@ -11,7 +13,7 @@ import type { SessionInvite, SessionPeer, Song, SongRequest } from '@/types';
 import { sessionConfig } from '../shared/config';
 import { randomId } from '../shared/identity';
 import { newToken } from '../joining/invite';
-import { advertise, ensureServer } from '../joining/presence';
+import { advertise, ensureServer, stopServer } from '../joining/presence';
 import {
   encode,
   parseGuestMessage,
@@ -28,48 +30,48 @@ const HEARTBEAT_MS = 2000;
 const UPCOMING_COUNT = 20;
 
 // `address` is where it connected from; `moved` once it was sent to a guest who took over
-type Guest = SessionPeer & { admitted: boolean; address: string; moved: boolean };
+type Guest = SessionPeer & { deviceId: string; admitted: boolean; address: string; moved: boolean };
 
 const guests = new Map<string, Guest>();
 const requests = new Map<string, SongRequest>();
+// Phones let in this session: back after a drop, one is let in again, though the token was reset since
+const admittedDevices = new Set<string>();
 let active = false;
 let token = '';
+let invite: SessionInvite | null = null;
 let seq = 0;
 let current: Song | null = null;
 let upcomingKey = '';
 let heartbeat: ReturnType<typeof setInterval> | null = null;
 let unsubscribePlayback: (() => void) | null = null;
 let files: FileAccess | null = null;
-let takenOver: ((by: string) => void) | null = null;
-
-function native() {
-  if (!listenTogether) throw new Error('Listen Together needs a newer app build');
-  return listenTogether;
-}
 
 export const isHosting = () => active;
 
-/** Called when a guest takes the session over ("Play here instead"), with its name */
-export function onTakenOver(handler: (by: string) => void) {
-  takenOver = handler;
+// Starting and ending run one after another: an end asked for while it starts waits for it
+let lifecycle: Promise<unknown> = Promise.resolve();
+function inOrder<T>(task: () => Promise<T>): Promise<T> {
+  const run = lifecycle.then(task, task);
+  lifecycle = run.catch(() => {});
+  return run;
 }
 
 /**
- * Starts a session around what's playing (`song`); guests join with the returned invite's token
- * (null without a LAN address to give them).
+ * Starts a session around what's playing, or keeps the one running; guests join with the returned
+ * invite's token (null without a LAN address to give them).
  */
-export async function startHosting(song: Song | null): Promise<SessionInvite | null> {
-  if (active) return null;
+export const startHosting = () => inOrder(start);
+
+/** Ends the session for everyone (guests keep their song, paused; those moved on keep playing) */
+export const endHosting = () => inOrder(end);
+
+async function start(): Promise<SessionInvite | null> {
+  if (active) return invite;
   active = true;
-  current = song;
   token = newToken();
   seq = 0;
   upcomingKey = '';
-  const { port, address } = await ensureServer();
-  const invite = address ? { address, port, token, hostName: sessionConfig.deviceName } : null;
-  emitSession({ type: 'hosting', invite });
-  await serveFiles();
-  await advertise('host', 0, song?.title);
+  admittedDevices.clear();
   unsubscribePlayback = subscribePlayback({
     onTrackChange: (next) => {
       current = next;
@@ -82,6 +84,17 @@ export async function startHosting(song: Song | null): Promise<SessionInvite | n
     onQueueChange: () => void sendQueue(),
   });
   heartbeat = setInterval(() => void sendState(), HEARTBEAT_MS);
+  try {
+    current = await getCurrentSong();
+    const { port, address } = await ensureServer();
+    invite = address ? { address, port, token, hostName: sessionConfig.deviceName } : null;
+    emitSession({ type: 'hosting', invite });
+    await serveFiles();
+    await advertise('host', 0, current?.title);
+  } catch {
+    await end();
+    return null;
+  }
   return invite;
 }
 
@@ -89,14 +102,13 @@ export async function startHosting(song: Song | null): Promise<SessionInvite | n
 async function serveFiles() {
   const key = randomId(16);
   try {
-    files = { port: await native().serveFiles(downloadsDirectoryUri(), key), key };
+    files = { port: await listenTogether().serveFiles(downloadsDirectoryUri(), key), key };
   } catch {
     files = null;
   }
 }
 
-/** Ends the session for everyone; guests keep their song, paused (those moved on keep playing). */
-export function stopHosting() {
+async function end() {
   if (!active) return;
   active = false;
   unsubscribePlayback?.();
@@ -104,23 +116,29 @@ export function stopHosting() {
   if (heartbeat) clearInterval(heartbeat);
   heartbeat = null;
   files = null;
-  void native().stopServingFiles();
+  invite = null;
+  void listenTogether().stopServingFiles();
   const ended = encode({ t: 'ended', reason: 'host-ended' });
   guests.forEach((guest, peerId) => {
-    if (!guest.moved) native().send(peerId, ended);
-    native().kick(peerId);
+    if (!guest.moved) listenTogether().send(peerId, ended);
+    listenTogether().kick(peerId);
   });
   guests.clear();
   requests.clear();
+  await stopServer();
+  emitSession({ type: 'left' });
 }
 
 /** A new token: invites shared so far stop working (guests already in stay). */
-export function resetToken(): string {
+export function resetToken() {
   token = newToken();
-  return token;
+  invite = invite && { ...invite, token };
+  emitSession({ type: 'hosting', invite });
 }
 
 export function onPeerJoined(peerId: string, address: string) {
+  // An idle device's server takes moved playback (handoff), not guests
+  if (!active) return;
   // Not shown until it says who it is (`hello`)
   guests.set(peerId, {
     peerId,
@@ -161,30 +179,32 @@ export function onGuestLine(peerId: string, line: string) {
       emitSession({ type: 'peer', peer: publicPeer(guest) });
       return;
     case 'takeOver':
-      if (guest.admitted) handOver(guest, message.port, message.token);
+      if (guest.admitted) void handOver(guest, message.hosting);
       return;
   }
 }
 
 // "Play here instead": the guest plays on its own now. When it hosts, the others move to it;
-// either way this device stops (index ends the session).
-function handOver(to: Guest, port?: number, nextToken?: string) {
+// either way the session ends here and the music stops.
+async function handOver(to: Guest, hosting?: { port: number; token: string }) {
   to.moved = true;
-  if (port !== undefined && nextToken !== undefined) {
+  if (hosting) {
     const line = encode({
       t: 'migrate',
       host: to.address,
-      port,
-      token: nextToken,
+      port: hosting.port,
+      token: hosting.token,
       hostName: to.name,
     });
     guests.forEach((guest, peerId) => {
       if (!guest.admitted || guest === to) return;
       guest.moved = true;
-      native().send(peerId, line);
+      listenTogether().send(peerId, line);
     });
   }
-  takenOver?.(to.name);
+  await endHosting();
+  await pause();
+  emitSession({ type: 'takenOver', by: to.name });
 }
 
 /** Lets a guest who joined from Nearby (no token) in. */
@@ -192,6 +212,7 @@ export async function allow(peerId: string) {
   const guest = guests.get(peerId);
   if (!guest || guest.admitted) return;
   guest.admitted = true;
+  admittedDevices.add(guest.deviceId);
   guest.status = 'listening';
   emitSession({ type: 'peer', peer: publicPeer(guest) });
   const [state, upcoming] = await Promise.all([snapshot(), getUpcomingSongs(UPCOMING_COUNT)]);
@@ -209,7 +230,7 @@ export async function allow(peerId: string) {
 
 export function deny(peerId: string) {
   send(peerId, { t: 'ended', reason: 'denied' });
-  native().kick(peerId);
+  listenTogether().kick(peerId);
 }
 
 export async function acceptRequest(id: string) {
@@ -224,10 +245,10 @@ export function dismissRequest(id: string) {
   if (requests.delete(id)) emitSession({ type: 'requestDone', id });
 }
 
-function greet(guest: Guest, version: number, id: string, name: string, invite?: string) {
+function greet(guest: Guest, version: number, id: string, name: string, given?: string) {
   if (version !== PROTOCOL_VERSION) {
     send(guest.peerId, { t: 'ended', reason: 'version' });
-    native().kick(guest.peerId);
+    listenTogether().kick(guest.peerId);
     return;
   }
   guest.deviceId = id;
@@ -237,9 +258,9 @@ function greet(guest: Guest, version: number, id: string, name: string, invite?:
     if (peerId === guest.peerId || other.deviceId !== id) return;
     guests.delete(peerId);
     emitSession({ type: 'peerLeft', peerId });
-    native().kick(peerId);
+    listenTogether().kick(peerId);
   });
-  if (invite === token) {
+  if (given === token || admittedDevices.has(id)) {
     void allow(guest.peerId);
     return;
   }
@@ -263,7 +284,7 @@ function receiveRequest(guest: Guest, song: Song) {
 }
 
 async function snapshot(): Promise<PlaybackSnapshot> {
-  const sample = await getPositionSample(native().now);
+  const sample = await getPositionSample(listenTogether().now);
   seq += 1;
   return {
     song: current,
@@ -306,16 +327,22 @@ function readvertise() {
 const hasListeners = () => [...guests.values()].some((guest) => guest.admitted);
 
 function send(peerId: string, message: HostMessage) {
-  native().send(peerId, encode(message));
+  listenTogether().send(peerId, encode(message));
 }
 
 function sendAll(message: HostMessage) {
   const line = encode(message);
   guests.forEach((guest, peerId) => {
-    if (guest.admitted) native().send(peerId, line);
+    if (guest.admitted) listenTogether().send(peerId, line);
   });
 }
 
-function publicPeer({ admitted: _admitted, address: _address, moved: _moved, ...peer }: Guest) {
+function publicPeer({
+  deviceId: _deviceId,
+  admitted: _admitted,
+  address: _address,
+  moved: _moved,
+  ...peer
+}: Guest) {
   return peer satisfies SessionPeer;
 }

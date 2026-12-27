@@ -1,5 +1,6 @@
 package com.anonymous.tunehub.modules
 
+import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.util.concurrent.Executors
@@ -13,15 +14,23 @@ import java.util.concurrent.TimeUnit
 internal class SessionClient(private val emit: ListenTogetherEmit) {
   private val pinger = Executors.newSingleThreadScheduledExecutor()
   private var connection: LineConnection? = null
+  private var connecting: Socket? = null
   private var pings: ScheduledFuture<*>? = null
 
-  /** Connects to the host, leaving any current session; blocks until connected (JS calls it on its async queue) */
+  /** Connects to the host, leaving any current session; blocks until connected (JS calls it on IO) */
   fun connect(host: String, port: Int) {
     disconnect()
     val socket = Socket()
     socket.tcpNoDelay = true
     socket.keepAlive = true
-    socket.connect(InetSocketAddress(host, port), CONNECT_TIMEOUT_MS)
+    synchronized(this) { connecting = socket }
+    try {
+      socket.connect(InetSocketAddress(host, port), CONNECT_TIMEOUT_MS)
+    } finally {
+      synchronized(this) { if (connecting === socket) connecting = null }
+    }
+    // A disconnect while it connected closed it
+    if (socket.isClosed) throw IOException("Disconnected while connecting")
     val clock = ClockSync()
     lateinit var opened: LineConnection
     opened = LineConnection(
@@ -29,7 +38,9 @@ internal class SessionClient(private val emit: ListenTogetherEmit) {
       onLine = { line, receivedAt -> onLine(clock, line, receivedAt) },
       onClosed = { onClosed(opened) },
     )
-    synchronized(this) { connection = opened }
+    // Another connect can finish in between: the last one stays
+    val replaced = synchronized(this) { connection.also { connection = opened } }
+    replaced?.close()
     opened.start("ListenTogetherClient")
     schedulePing(opened, sent = 0)
   }
@@ -38,14 +49,29 @@ internal class SessionClient(private val emit: ListenTogetherEmit) {
     synchronized(this) { connection }?.send(line)
   }
 
-  /** Leaves the session; JS asked, so no disconnect event */
+  /** Leaves the session (or stops connecting to one); JS asked, so no disconnect event */
   fun disconnect() {
-    val leaving = synchronized(this) {
+    val (leaving, stopped) = synchronized(this) {
       pings?.cancel(false)
       pings = null
-      connection.also { connection = null }
+      val open = connection
+      val pending = connecting
+      connection = null
+      connecting = null
+      open to pending
     }
     leaving?.close()
+    try {
+      stopped?.close()
+    } catch (e: IOException) {
+      // Already closed
+    }
+  }
+
+  /** The module is going: disconnects and lets the pinger's thread go */
+  fun close() {
+    disconnect()
+    pinger.shutdownNow()
   }
 
   private fun schedulePing(target: LineConnection, sent: Int) {
@@ -61,13 +87,13 @@ internal class SessionClient(private val emit: ListenTogetherEmit) {
 
   private fun onLine(clock: ClockSync, line: String, receivedAt: Double) {
     if (!line.startsWith(ClockLines.PONG)) {
-      emit(ListenTogetherEvent.MESSAGE, mapOf("peerId" to HOST, "line" to line))
+      emit(ListenTogetherEvent.HOST_MESSAGE, mapOf("line" to line))
       return
     }
     val times = line.substring(ClockLines.PONG.length).split(' ').mapNotNull { it.toDoubleOrNull() }
     if (times.size != 3) return
     clock.add(times[0], times[1], times[2], receivedAt)
-    emit(ListenTogetherEvent.CLOCK, mapOf("offsetMs" to clock.offsetMs, "roundTripMs" to clock.roundTripMs))
+    emit(ListenTogetherEvent.CLOCK, mapOf("offsetMs" to clock.offsetMs))
   }
 
   private fun onClosed(closed: LineConnection) {
@@ -78,11 +104,10 @@ internal class SessionClient(private val emit: ListenTogetherEmit) {
       connection = null
       true
     }
-    if (lost) emit(ListenTogetherEvent.DISCONNECTED, mapOf("reason" to "lost"))
+    if (lost) emit(ListenTogetherEvent.DISCONNECTED, emptyMap())
   }
 
   private companion object {
-    const val HOST = "host"
     const val CONNECT_TIMEOUT_MS = 5000
     const val BURST = 8
     const val BURST_INTERVAL_MS = 120L

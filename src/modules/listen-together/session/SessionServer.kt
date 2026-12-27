@@ -18,7 +18,7 @@ internal class SessionServer(private val emit: ListenTogetherEmit) {
   /** Starts listening on `preferredPort` (or a free one when it's taken), or keeps the current one; returns the port */
   @Synchronized
   fun start(preferredPort: Int): Int {
-    listening?.let { return it.localPort }
+    listening?.takeIf { !it.isClosed }?.let { return it.localPort }
     val socket = bind(preferredPort)
     listening = socket
     thread(name = "ListenTogetherServer", isDaemon = true) { accept(socket) }
@@ -49,10 +49,6 @@ internal class SessionServer(private val emit: ListenTogetherEmit) {
     peers[peerId]?.send(line)
   }
 
-  fun broadcast(line: String) {
-    peers.values.forEach { it.send(line) }
-  }
-
   fun kick(peerId: String) {
     peers[peerId]?.closeAfterSending()
   }
@@ -62,6 +58,8 @@ internal class SessionServer(private val emit: ListenTogetherEmit) {
       val client = try {
         socket.accept()
       } catch (e: IOException) {
+        // Stopped, or the socket failed: closed either way, so the next start listens again
+        runCatching { socket.close() }
         return
       }
       client.tcpNoDelay = true

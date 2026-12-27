@@ -3,28 +3,27 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { Artwork } from '@/components/Artwork';
 import { ThemedButton } from '@/components/native/button/ThemedButton';
-import { leaveSession, ownerName, playHereInstead } from '@/services/listen-together';
+import { hostOwner, leaveSession, playHereInstead } from '@/services/listen-together';
 import { usePlayerStore, useSessionStore, useSettingsStore } from '@/store';
-import { colors, fonts, radii, spacing, tabularNums, typography } from '@/theme';
+import { colors, radii, spacing, tabularNums, typography } from '@/theme';
 
 import { Avatar } from '../shared/Avatar';
 import { SessionRow } from '../shared/SessionRow';
 import { SyncChip } from '../shared/SyncChip';
 import { sessionStyles } from '../shared/sessionStyles';
+import { signedMs } from '../shared/signedMs';
 
 const MAX_OFFSET_MS = 300;
-
-const offsetLabel = (offset: number) => `${offset > 0 ? '+' : ''}${offset} ms`;
 
 const othersLabel = (listeners: number) => {
   const others = listeners - 1;
   return others <= 0 ? 'Just you here' : others === 1 ? '1 other here' : `${others} others here`;
 };
 
-/** Following a host: what's playing and how in sync, the delay offset, reactions, take over, leave */
+/** Following a host: what's playing and how in sync, the delay offset, take over, leave */
 export function GuestSession() {
   const hostDevice = useSessionStore((s) => s.hostName);
-  const host = hostDevice ? ownerName(hostDevice) : 'the host';
+  const host = hostOwner(hostDevice);
   const drift = useSessionStore((s) => s.driftMs);
   const listeners = useSessionStore((s) => s.listeners);
   const song = usePlayerStore((s) => s.currentSong);
@@ -59,7 +58,7 @@ export function GuestSession() {
       <View style={[sessionStyles.card, styles.gapTop, styles.offset]}>
         <View style={styles.offsetHeader}>
           <Text style={styles.offsetTitle}>Sync offset</Text>
-          <Text style={[styles.offsetValue, tabularNums]}>{offsetLabel(offset)}</Text>
+          <Text style={[styles.offsetValue, tabularNums]}>{signedMs(offset)}</Text>
         </View>
         <Text style={sessionStyles.subtitle}>
           On Bluetooth and hearing it late? Slide right until it lines up.
@@ -78,9 +77,9 @@ export function GuestSession() {
           />
         </Host>
         <View style={styles.scale}>
-          <Text style={styles.scaleText}>−300 ms</Text>
+          <Text style={styles.scaleText}>{signedMs(-MAX_OFFSET_MS)}</Text>
           <Text style={styles.scaleText}>0</Text>
-          <Text style={styles.scaleText}>+300 ms</Text>
+          <Text style={styles.scaleText}>{signedMs(MAX_OFFSET_MS)}</Text>
         </View>
       </View>
 
@@ -132,15 +131,11 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   offsetTitle: {
-    fontFamily: fonts.bold,
-    fontSize: 16,
-    lineHeight: 22,
+    ...typography.bodyStrong,
     color: colors.text,
   },
   offsetValue: {
-    fontFamily: fonts.bold,
-    fontSize: 16,
-    lineHeight: 22,
+    ...typography.bodyStrong,
     color: colors.accent,
   },
   slider: {

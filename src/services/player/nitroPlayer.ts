@@ -31,7 +31,7 @@ export async function setupPlayer(): Promise<void> {
 export async function play(): Promise<void> {
   const { currentState, currentTrack, currentPosition } = await TrackPlayer.getState();
   if (currentState === 'stopped' && currentTrack) {
-    await loadNowPlayingAt(currentTrack.id, currentPosition);
+    await inOrder(() => loadNowPlayingAt(currentTrack.id, currentPosition));
   }
   await TrackPlayer.play();
 }
@@ -139,16 +139,11 @@ export function getNowPlayingSongIds(): string[] {
   return playlist ? playlist.tracks.map((track) => track.id) : [];
 }
 
-/** A Listen Together guest following its host: `songs` from `startIndex`, at `position`. */
-export function loadSessionQueue(
-  songs: Song[],
-  startIndex: number,
-  position: number,
-  playing: boolean,
-): Promise<void> {
+/** Listen Together: `songs` from the first, at `position` (seconds), playing or paused */
+export function loadSessionQueue(songs: Song[], position: number, playing: boolean): Promise<void> {
   if (songs.length === 0) return Promise.resolve();
   return inOrder(async () => {
-    await loadQueue(songs, startIndex);
+    await loadQueue(songs, 0);
     if (position > 0) await TrackPlayer.seek(position);
     if (playing) await TrackPlayer.play();
   });
@@ -206,6 +201,11 @@ export async function getPositionSample(now: () => number): Promise<PositionSamp
   return best.sample;
 }
 
+export async function getCurrentSong(): Promise<Song | null> {
+  const { currentTrack } = await TrackPlayer.getState();
+  return currentTrack ? trackToSong(currentTrack) : null;
+}
+
 /** Up to `limit` songs after the current one, in the order they'll play. */
 export async function getUpcomingSongs(limit: number): Promise<Song[]> {
   const [queue, { currentTrack }] = await Promise.all([
@@ -217,11 +217,13 @@ export async function getUpcomingSongs(limit: number): Promise<Song[]> {
 }
 
 /** Plays `songId` if it's queued (already preloaded when it's next); false when it isn't. */
-export async function skipToSong(songId: string): Promise<boolean> {
-  const queue = await TrackPlayer.getActualQueue();
-  const index = queue.findIndex((track) => track.id === songId);
-  if (index < 0) return false;
-  return TrackPlayer.skipToIndex(index);
+export function skipToSong(songId: string): Promise<boolean> {
+  return inOrder(async () => {
+    const queue = await TrackPlayer.getActualQueue();
+    const index = queue.findIndex((track) => track.id === songId);
+    if (index < 0) return false;
+    return TrackPlayer.skipToIndex(index);
+  });
 }
 
 export type RestoredPlayback = {
@@ -250,7 +252,7 @@ export async function restoreNowPlaying(
     };
   }
   if (!trackId) return null;
-  const loaded = await loadNowPlayingAt(trackId, position);
+  const loaded = await inOrder(() => loadNowPlayingAt(trackId, position));
   if (!loaded) return null;
   const { track, start } = loaded;
   return { song: trackToSong(track), position: start, duration: track.duration, state: 'paused' };

@@ -3,10 +3,11 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { ThemedButton } from '@/components/native/button/ThemedButton';
 import { BusyIndicator } from '@/components/native/progress/BusyIndicator';
+import { afterSheetCloses } from '@/components/native/sheet/afterSheetCloses';
 import { StateGlyph } from '@/components/states/StateGlyph';
 import { showAlert } from '@/components/native/alert/Alert';
 import { showToast } from '@/components/Toast';
-import { joinNearby, movePlayback } from '@/services/listen-together';
+import { hostOwner, joinNearby, movePlayback } from '@/services/listen-together';
 import { usePlayerStore, useSessionStore } from '@/store';
 import { colors, fonts, radii, spacing } from '@/theme';
 import type { NearbyDevice } from '@/types';
@@ -28,17 +29,12 @@ const NEEDS_UPDATE = 'Needs an update';
 
 const hostSubtitle = (device: NearbyDevice) => {
   if (!device.compatible) return NEEDS_UPDATE;
-  const listening = device.listeners === 1 ? '1 listening' : `${device.listeners} listening`;
+  const listening = `${device.listeners} listening`;
   return device.song ? `${listening} · ${device.song}` : listening;
 };
 
-// The toast draws under the sheet: it shows once the sheet has closed
-const SHEET_CLOSE_MS = 350;
-
 function moveTo(device: NearbyDevice, onMoved: () => void) {
-  const current = usePlayerStore.getState().currentSong;
-  if (!current) return;
-  void movePlayback(device, current).then((moved) => {
+  void movePlayback(device).then((moved) => {
     if (!moved) {
       showAlert(
         `Couldn't reach ${device.name}`,
@@ -47,7 +43,7 @@ function moveTo(device: NearbyDevice, onMoved: () => void) {
       return;
     }
     onMoved();
-    setTimeout(() => showToast(`Playing on ${device.name}`), SHEET_CLOSE_MS);
+    afterSheetCloses(() => showToast(`Playing on ${device.name}`));
   });
 }
 
@@ -79,7 +75,7 @@ export function NearbySection({ onMoved }: Props) {
               <SessionRow
                 key={device.id}
                 leading={<Avatar name={device.name} tone={index === 0 ? 'accent' : 'neutral'} />}
-                title={`${device.name}'s session`}
+                title={`${hostOwner(device.name)}'s session`}
                 subtitle={hostSubtitle(device)}
                 divider={index < found.length - 1}
                 trailing={
@@ -138,7 +134,10 @@ export function NearbySection({ onMoved }: Props) {
           {PLACEHOLDERS.map((widths, index) => (
             <View
               key={widths[0]}
-              style={[styles.placeholder, index < PLACEHOLDERS.length - 1 && styles.divider]}
+              style={[
+                sessionStyles.cardRow,
+                index < PLACEHOLDERS.length - 1 && sessionStyles.divider,
+              ]}
             >
               <View style={styles.placeholderAvatar} />
               <View style={styles.placeholderLines}>
@@ -179,13 +178,6 @@ const styles = StyleSheet.create({
   center: {
     textAlign: 'center',
   },
-  placeholder: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm + 2,
-    minHeight: 64,
-    paddingLeft: spacing.md,
-  },
   placeholderAvatar: {
     width: 40,
     height: 40,
@@ -193,10 +185,6 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surfaceHighest,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  divider: {
-    borderBottomWidth: 1,
-    borderBottomColor: colors.surfaceHighest,
   },
   placeholderLines: {
     flex: 1,

@@ -9,8 +9,9 @@ import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Fetches song files from the host's FileServer into `directory` (`<songId>.m4a`), for the offline party. A file is
- * written as `.part` and renamed once whole, so a song file only exists complete. A fetch blocks its caller (JS's IO
- * dispatcher); `cancelAll` closes the sockets of those under way from any thread, hence the concurrent map.
+ * written as a `.part` of its own and renamed once whole, so a song file only exists complete. A fetch blocks its
+ * caller (JS's IO dispatcher); `cancelAll` closes the sockets of those under way from any thread, hence the concurrent
+ * map.
  */
 internal class FileFetcher(val directory: File, private val emit: ListenTogetherEmit) {
   private val active = ConcurrentHashMap<String, Socket>()
@@ -21,7 +22,8 @@ internal class FileFetcher(val directory: File, private val emit: ListenTogether
     val target = File(directory, "$songId.${FileLines.EXTENSION}")
     if (target.isFile) return target
     directory.mkdirs()
-    val part = File(directory, "$songId.part")
+    // Its own: a fetch of the same song it replaces cleans up after itself as it fails
+    val part = File.createTempFile("$songId-", ".part", directory)
     val socket = Socket()
     active.put(songId, socket)?.close()
     try {
@@ -32,7 +34,7 @@ internal class FileFetcher(val directory: File, private val emit: ListenTogether
         flush()
       }
       val input = socket.getInputStream()
-      val answer = input.readHeaderLine(FileLines.MAX_LINE) ?: throw IOException("The host didn't answer")
+      val answer = input.readLineUpTo(FileLines.MAX_LINE) ?: throw IOException("The host didn't answer")
       if (answer == FileLines.NO) return null
       val total = answer.removePrefix(FileLines.OK).toLongOrNull() ?: throw IOException("Not a file: $answer")
       receive(input, part, songId, total)

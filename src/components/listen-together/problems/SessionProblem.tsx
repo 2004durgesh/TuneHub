@@ -3,7 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { ThemedButton } from '@/components/native/button/ThemedButton';
 import { StateGlyph } from '@/components/states/StateGlyph';
-import { colors, spacing } from '@/theme';
+import { colors, spacing, typography } from '@/theme';
 
 import { sessionStyles } from '../shared/sessionStyles';
 
@@ -24,7 +24,7 @@ export function SessionProblem({ title, text, action, onAction, onDismiss, child
     <View style={styles.panel}>
       <View style={styles.center}>
         <StateGlyph variant="broken" tone="error" width={120} />
-        <Text style={[sessionStyles.title, styles.title]}>{title}</Text>
+        <Text style={styles.title}>{title}</Text>
         <Text style={[sessionStyles.subtitle, styles.text]}>{text}</Text>
       </View>
       {children}
@@ -52,9 +52,8 @@ const styles = StyleSheet.create({
   },
   // A notch under the sheet's titles, as the error boards set it: the sentence fits one line
   title: {
-    fontSize: 21,
-    lineHeight: 26,
-    letterSpacing: -0.4,
+    ...typography.sectionHeader,
+    color: colors.text,
     marginTop: spacing.md,
     textAlign: 'center',
   },

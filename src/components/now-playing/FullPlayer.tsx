@@ -14,12 +14,18 @@ import { ProgressRing } from '@/components/native/progress/ProgressRing';
 import { SeekSlider } from '@/components/native/slider/SeekSlider';
 import { SongActionSheet } from '@/components/SongActionSheet';
 import { useLikedSongs } from '@/hooks/useLikedSongs';
-import { useFetchingSong, useHostOwner } from '@/hooks/useListenTogether';
+import {
+  useFetchProgress,
+  useHostOwner,
+  useInSession,
+  useIsSessionGuest,
+  useShownSong,
+} from '@/hooks/useListenTogether';
 import { followingHost, usePlaybackProgress, usePlayer } from '@/hooks/usePlayer';
 import { PerfProfiler } from '@/perf/perfHarness';
 import { setRepeat as setRepeatService, shuffleUpcoming, useQueue } from '@/services/player';
 import { listenTogetherAvailable } from '@/services/listen-together';
-import { usePlayerStore, useSessionStore, useSettingsStore } from '@/store';
+import { usePlayerStore, useSettingsStore } from '@/store';
 import {
   colors,
   motion,
@@ -108,9 +114,23 @@ function ProgressRow({
   );
 }
 
-// A guest waiting for the host's copy of the song: how much has come, in place of the seek bar.
-function FetchRow({ owner, secondaryText }: { owner: string; secondaryText: string }) {
-  const fraction = useSessionStore((s) => s.fetching?.fraction ?? 0);
+// The seek bar; a guest waiting for the host's copy of the song sees how much has come instead.
+function ProgressArea({
+  onSeek,
+  secondaryText,
+}: {
+  onSeek: (seconds: number) => void;
+  secondaryText: string;
+}) {
+  const fraction = useFetchProgress();
+  const owner = useHostOwner();
+  if (fraction === null) {
+    return (
+      <PerfProfiler id="ProgressRow">
+        <ProgressRow onSeek={onSeek} secondaryText={secondaryText} />
+      </PerfProfiler>
+    );
+  }
   return (
     <View style={styles.progress}>
       <View style={styles.fetchBar}>
@@ -129,7 +149,7 @@ function FetchRow({ owner, secondaryText }: { owner: string; secondaryText: stri
 // Around the play button: how much of the host's copy has come, or spinning while buffering
 // (after a moment, so a brief stall doesn't flash it).
 function PlayRing({ size }: { size: number }) {
-  const fetched = useSessionStore((s) => s.fetching?.fraction ?? null);
+  const fetched = useFetchProgress();
   const playbackState = usePlayerStore((s) => s.playbackState);
   const buffering = useDelayed(playbackState === 'buffering', motion.spinner.showAfter);
   if (fetched === null && !buffering) return null;
@@ -173,16 +193,8 @@ export function FullPlayer({
 }: Props) {
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const {
-    currentSong: playingSong,
-    isPlaying,
-    togglePlayPause,
-    next,
-    previous,
-    seek,
-  } = usePlayer();
-  const fetchingSong = useFetchingSong();
-  const currentSong = fetchingSong ?? playingSong;
+  const { isPlaying, togglePlayPause, next, previous, seek } = usePlayer();
+  const currentSong = useShownSong();
   const { isLiked, toggleLike } = useLikedSongs();
   const artworkColors = usePlayerStore((s) => s.artworkColors);
   const dynamicAtmosphere = useSettingsStore((s) => s.dynamicAtmosphere);
@@ -197,11 +209,12 @@ export function FullPlayer({
   const [sheetSong, setSheetSong] = useState<Song | null>(null);
   const [addToPlaylistSong, setAddToPlaylistSong] = useState<Song | null>(null);
   const [togetherOpen, setTogetherOpen] = useState(false);
-  const inSession = useSessionStore((s) => s.role !== 'idle');
-  const guestOf = useHostOwner();
+  const inSession = useInSession();
+  const guest = useIsSessionGuest();
+  const host = useHostOwner();
 
   const liked = currentSong ? isLiked(currentSong.id) : false;
-  const artSize = fullArtworkSize(width, guestOf != null);
+  const artSize = fullArtworkSize(width, guest);
 
   const panelStyle = useAnimatedStyle(() => ({
     opacity: reveal.value,
@@ -244,11 +257,11 @@ export function FullPlayer({
       <View style={styles.header}>
         <ThemedIconButton icon="chevronDown" label="Close player" onPress={onCollapse} />
         <View style={styles.headerText}>
-          {guestOf ? (
+          {guest ? (
             <View style={styles.sessionChip}>
               <AppIcon name="listenTogether" size={16} color={colors.accent} />
               <Text style={styles.sessionChipText} numberOfLines={1}>
-                Listening with {guestOf}
+                Listening with {host}
               </Text>
             </View>
           ) : (
@@ -344,16 +357,10 @@ export function FullPlayer({
         />
       </View>
 
-      {fetchingSong && guestOf ? (
-        <FetchRow owner={guestOf} secondaryText={tones.secondaryText} />
-      ) : (
-        <PerfProfiler id="ProgressRow">
-          <ProgressRow onSeek={seek} secondaryText={tones.secondaryText} />
-        </PerfProfiler>
-      )}
+      <ProgressArea onSeek={seek} secondaryText={tones.secondaryText} />
 
       <View style={styles.controlsArea}>
-        <View style={[styles.controls, guestOf != null && styles.following]}>
+        <View style={[styles.controls, guest && styles.following]}>
           <ThemedIconButton
             icon="prev"
             label="Previous"
@@ -375,10 +382,10 @@ export function FullPlayer({
         {/* Over the controls, which a guest sees dimmed */}
         <PlayRing size={PLAY_SIZE + RING_GAP * 2} />
       </View>
-      {guestOf != null && (
+      {guest && (
         <View style={styles.guest}>
           <Text style={[styles.guestCaption, { color: tones.secondaryText }]}>
-            {guestOf} controls playback · volume is yours
+            {host} controls playback · volume is yours
           </Text>
         </View>
       )}
@@ -446,7 +453,6 @@ const styles = StyleSheet.create({
   },
   guest: {
     height: GUEST_ROWS,
-    gap: spacing.sm,
     marginTop: spacing.sm,
   },
   guestCaption: {

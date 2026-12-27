@@ -12,8 +12,6 @@ internal class ClockSync {
   /** Add this to the guest's clock for the host's */
   var offsetMs = 0.0
     private set
-  var roundTripMs = Double.POSITIVE_INFINITY
-    private set
 
   /** A ping sent at `t0`, received by the host at `t1`, answered at `t2` and back at `t3` */
   fun add(t0: Double, t1: Double, t2: Double, t3: Double) {
@@ -25,7 +23,6 @@ internal class ClockSync {
     }
     val best = roundTrips.indices.minBy { roundTrips[it] }
     offsetMs = offsets[best]
-    roundTripMs = roundTrips[best]
   }
 
   private companion object {

@@ -4,7 +4,7 @@ import Animated from 'react-native-reanimated';
 import { ThemedButton } from '@/components/native/button/ThemedButton';
 import { BusyIndicator } from '@/components/native/progress/BusyIndicator';
 import { useMotionAllowed } from '@/hooks/useMotionAllowed';
-import { leaveSession } from '@/services/listen-together';
+import { hostOwner, leaveSession } from '@/services/listen-together';
 import { useSessionStore } from '@/store';
 import { colors, spacing } from '@/theme';
 
@@ -19,7 +19,7 @@ const PULSE = {
 /** Connecting to a host, or waiting for it to let this device in */
 export function AskingSession() {
   const role = useSessionStore((s) => s.role);
-  const host = useSessionStore((s) => s.hostName) ?? 'the host';
+  const host = hostOwner(useSessionStore((s) => s.hostName));
   const listeners = useSessionStore((s) => s.listeners);
   const motion = useMotionAllowed();
   const asking = role === 'pending';
@@ -45,7 +45,7 @@ export function AskingSession() {
       </Text>
       <Text style={[sessionStyles.subtitle, styles.text]}>
         {listeners > 0 ? `${host}'s session · ${listeners} listening. ` : ''}
-        {asking ? `${host} gets a prompt on their phone.` : 'Connecting over this Wi-Fi.'}
+        {asking ? 'They get a prompt on their phone.' : 'Connecting over this Wi-Fi.'}
       </Text>
       <View style={styles.waiting}>
         <BusyIndicator size={18} />

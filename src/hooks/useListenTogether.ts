@@ -6,15 +6,15 @@ import {
   allowGuest,
   defaultDeviceName,
   getRecentSession,
+  hostOwner,
   joinSession,
   listenTogetherAvailable,
-  ownerName,
   resetListenTogether,
   setVisible,
   subscribeSession,
   updateSessionConfig,
 } from '@/services/listen-together';
-import { useSessionStore, useSettingsStore } from '@/store';
+import { usePlayerStore, useSessionStore, useSettingsStore } from '@/store';
 import type { SessionEndReason, SessionEvent } from '@/types';
 
 /**
@@ -29,11 +29,9 @@ export function useListenTogetherBridge() {
     const stopConfig = syncConfig();
     let stopPresence = () => {};
     let mounted = true;
-    void resetListenTogether()
-      .catch(() => {})
-      .then(() => {
-        if (mounted) stopPresence = keepPresence();
-      });
+    void resetListenTogether().then(() => {
+      if (mounted) stopPresence = keepPresence();
+    });
     return () => {
       mounted = false;
       unsubscribe();
@@ -43,14 +41,21 @@ export function useListenTogetherBridge() {
   }, []);
 }
 
+const deviceNameOf = (setting: string | null) => setting ?? defaultDeviceName();
+
 /** This device's name as others see it */
 export function useDeviceName() {
-  return useSettingsStore((s) => s.deviceName) ?? defaultDeviceName();
+  return deviceNameOf(useSettingsStore((s) => s.deviceName));
 }
 
 /** True while this device follows a host: its own transport controls are off */
 export function useIsSessionGuest() {
   return useSessionStore((s) => s.role === 'guest');
+}
+
+/** In a session, hosting or joining one */
+export function useInSession() {
+  return useSessionStore((s) => s.role !== 'idle');
 }
 
 /** The session this device is in, as the mini bar says it; null outside one */
@@ -65,23 +70,28 @@ export function useSessionLabel(): string | null {
   });
 }
 
-/** As a guest, who the host's phone belongs to ("Riya" for "Riya's iPhone"); null otherwise */
-export function useHostOwner(): string | null {
-  return useSessionStore((s) => (s.role === 'guest' ? hostOwner(s.hostName) : null));
+/** Whom the host's phone belongs to, joining or listening ("Riya" for "Riya's iPhone") */
+export function useHostOwner(): string {
+  return hostOwner(useSessionStore((s) => s.hostName));
 }
 
-/** As a guest getting the host's copy of the next song: that song, which the player shows */
-export function useFetchingSong() {
-  return useSessionStore((s) => s.fetching?.song ?? null);
+/** The song the player shows: as a guest getting the host's copy of the next one, that one */
+export function useShownSong() {
+  const fetching = useSessionStore((s) => s.fetching?.song ?? null);
+  const current = usePlayerStore((s) => s.currentSong);
+  return fetching ?? current;
 }
 
-const hostOwner = (hostName: string | null) => (hostName ? ownerName(hostName) : 'the host');
+/** As a guest getting the host's copy of a song, how much has come (0–1); null otherwise */
+export function useFetchProgress() {
+  return useSessionStore((s) => s.fetching?.fraction ?? null);
+}
 
 function syncConfig() {
   const apply = () => {
     const settings = useSettingsStore.getState();
     updateSessionConfig({
-      deviceName: settings.deviceName ?? defaultDeviceName(),
+      deviceName: deviceNameOf(settings.deviceName),
       syncOffsetMs: settings.syncOffsetMs,
       autoAccept: settings.autoAcceptRequests,
       inviteOnly: useSessionStore.getState().inviteOnly,
@@ -139,7 +149,7 @@ function applySessionEvent(event: SessionEvent) {
   const store = useSessionStore.getState();
   switch (event.type) {
     case 'hosting':
-      store.setRole('hosting', event.invite?.hostName ?? null);
+      store.setRole('hosting');
       store.setInvite(event.invite);
       return;
     case 'joining':
@@ -151,8 +161,8 @@ function applySessionEvent(event: SessionEvent) {
       return;
     case 'joined':
       store.setRole('guest', event.hostName);
-      if (event.back) showToast(`Back with ${ownerName(event.hostName)}`);
-      else if (!event.moved) showToast(`Listening with ${ownerName(event.hostName)}`);
+      if (event.back) showToast(`Back with ${hostOwner(event.hostName)}`);
+      else if (!event.moved) showToast(`Listening with ${hostOwner(event.hostName)}`);
       return;
     case 'left':
       store.setRole('idle');
@@ -216,7 +226,7 @@ function applySessionEvent(event: SessionEvent) {
       return;
     case 'migrated':
       store.setRole('guest', event.hostName);
-      showToast(`${ownerName(event.hostName)} is hosting now`);
+      showToast(`${hostOwner(event.hostName)} is hosting now`);
       return;
     case 'tookOver':
       showToast(event.hosting ? 'You’re hosting now' : 'Playing here now');
@@ -227,6 +237,8 @@ function applySessionEvent(event: SessionEvent) {
     case 'localNetwork':
       store.setLocalNetworkDenied(event.denied);
       return;
+    default:
+      return event satisfies never;
   }
 }
 

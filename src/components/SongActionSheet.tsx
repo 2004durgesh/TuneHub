@@ -6,6 +6,7 @@ import { Artwork } from '@/components/Artwork';
 import { AppIcon } from '@/components/app-icon';
 import type { IconName } from '@/components/app-icon';
 import { SheetModal } from '@/components/native/sheet/SheetModal';
+import { afterSheetCloses } from '@/components/native/sheet/afterSheetCloses';
 import { downloadSong, removeDownload, useDownload } from '@/hooks/useDownloads';
 import { useLikedSongs } from '@/hooks/useLikedSongs';
 import { useHostOwner, useIsSessionGuest } from '@/hooks/useListenTogether';
@@ -69,7 +70,7 @@ export function SongActionSheet({ song, onClose, onAddToPlaylist }: Props) {
   const canQueue = song != null && currentSongId != null && currentSongId !== song.id;
   // A Listen Together guest asks the host instead
   const isGuest = useIsSessionGuest();
-  const host = useHostOwner() ?? 'The host';
+  const host = useHostOwner();
 
   function handlePlayNow() {
     if (song == null) return;
@@ -96,11 +97,8 @@ export function SongActionSheet({ song, onClose, onAddToPlaylist }: Props) {
   }
 
   function handleAddToPlaylist() {
-    // Dismiss this sheet first, then open the next one AFTER it finishes
-    // animating out — React Native can't present a second Modal while the
-    // first is still dismissing.
     onClose();
-    setTimeout(() => onAddToPlaylist?.(), 350);
+    afterSheetCloses(() => onAddToPlaylist?.());
   }
 
   function handleToggleLike() {

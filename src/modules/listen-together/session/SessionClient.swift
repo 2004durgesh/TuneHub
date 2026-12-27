@@ -5,7 +5,6 @@ import Network
 /// every few seconds), keeps the estimate (ClockSync) and hands every other line to JS. Everything it holds is touched
 /// only on its serial queue.
 final class SessionClient {
-  private static let host = "host"
   private static let connectTimeout: DispatchTimeInterval = .seconds(5)
   private static let burst = 8
   private static let burstInterval: DispatchTimeInterval = .milliseconds(120)
@@ -48,6 +47,7 @@ final class SessionClient {
       queue: queue
     )
     var settled = false
+    var connected = false
     let timeout = DispatchWorkItem { [weak opened] in
       guard !settled else {
         return
@@ -61,6 +61,7 @@ final class SessionClient {
         return
       }
       settled = true
+      connected = true
       timeout.cancel()
       startPinging(opened)
       continuation.resume()
@@ -73,6 +74,13 @@ final class SessionClient {
         continuation.resume(throwing: ListenTogetherError.closed)
       }
       guard let self, let opened else {
+        return
+      }
+      // Never connected (failed, or timed out): the connect failed, and there's nothing to report lost
+      guard connected else {
+        if connection === opened {
+          connection = nil
+        }
         return
       }
       lost(opened)
@@ -96,7 +104,7 @@ final class SessionClient {
     }
     connection = nil
     stopPinging()
-    emit(ListenTogetherEvent.disconnected, ["reason": "lost"])
+    emit(ListenTogetherEvent.disconnected, [:])
   }
 
   private func startPinging(_ target: LineConnection) {
@@ -125,7 +133,7 @@ final class SessionClient {
 
   private func handle(_ line: String, receivedAt: Double) {
     guard line.hasPrefix(ClockLines.pong) else {
-      emit(ListenTogetherEvent.message, ["peerId": Self.host, "line": line])
+      emit(ListenTogetherEvent.hostMessage, ["line": line])
       return
     }
     let times = line.dropFirst(ClockLines.pong.count).split(separator: " ").compactMap { Double($0) }
@@ -133,6 +141,6 @@ final class SessionClient {
       return
     }
     clock.add(t0: times[0], t1: times[1], t2: times[2], t3: receivedAt)
-    emit(ListenTogetherEvent.clock, ["offsetMs": clock.offsetMs, "roundTripMs": clock.roundTripMs])
+    emit(ListenTogetherEvent.clock, ["offsetMs": clock.offsetMs])
   }
 }

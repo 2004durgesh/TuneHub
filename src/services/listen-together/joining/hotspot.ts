@@ -1,23 +1,28 @@
+import { Platform } from 'react-native';
 import { listenTogether } from '@/modules/listen-together/listenTogether';
+import type { Hotspot } from '@/types';
 
-export type Hotspot = { ssid: string; password: string };
+/** Only Android lets an app make a hotspot; on iOS the sheet shows the way to Personal Hotspot */
+export const canMakeHotspot = Platform.OS === 'android';
 
-function native() {
-  if (!listenTogether) throw new Error('Listen Together needs a newer app build');
-  return listenTogether;
-}
-
-/** Android: a local-only Wi-Fi network from this phone, so phones with no Wi-Fi around can listen together */
-export function startHotspot(): Promise<Hotspot> {
-  return native().startLocalHotspot();
+/**
+ * A local-only Wi-Fi network from this phone, so phones with no Wi-Fi around can listen together:
+ * `denied` without the Nearby devices permission, `failed` when the phone didn't start one.
+ */
+export async function startHotspot(): Promise<Hotspot | 'denied' | 'failed'> {
+  try {
+    return (await listenTogether().startLocalHotspot()) ?? 'denied';
+  } catch {
+    return 'failed';
+  }
 }
 
 export function stopHotspot(): Promise<void> {
-  return native().stopLocalHotspot();
+  return listenTogether().stopLocalHotspot();
 }
 
 export function copyText(text: string): Promise<void> {
-  return native().copyText(text);
+  return listenTogether().copyText(text);
 }
 
 // The Wi-Fi QR format escapes these with a backslash

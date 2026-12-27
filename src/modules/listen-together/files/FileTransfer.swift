@@ -104,7 +104,7 @@ final class FileTransfer {
     answer.append(data)
     guard let newline = answer.firstIndex(of: 0x0A) else {
       if answer.count > FileLines.maxLine {
-        throw ListenTogetherError.closed
+        throw ListenTogetherError.badAnswer(String(decoding: answer.prefix(FileLines.maxLine), as: UTF8.self))
       }
       return
     }
@@ -114,7 +114,7 @@ final class FileTransfer {
       return
     }
     guard line.hasPrefix(FileLines.ok), let length = Int64(line.dropFirst(FileLines.ok.count)) else {
-      throw ListenTogetherError.closed
+      throw ListenTogetherError.badAnswer(line)
     }
     FileManager.default.createFile(atPath: part.path, contents: nil)
     output = try FileHandle(forWritingTo: part)

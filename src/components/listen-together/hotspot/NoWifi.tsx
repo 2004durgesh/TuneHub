@@ -2,6 +2,7 @@ import { Linking, Platform, StyleSheet, Text, View } from 'react-native';
 
 import { ThemedButton } from '@/components/native/button/ThemedButton';
 import { StateGlyph } from '@/components/states/StateGlyph';
+import { canMakeHotspot } from '@/services/listen-together';
 import { spacing } from '@/theme';
 
 import { sessionStyles } from '../shared/sessionStyles';
@@ -16,7 +17,6 @@ function openWifiSettings() {
 
 /** Not on any Wi-Fi: join one, or make one from this phone */
 export function NoWifi({ onHotspot }: Props) {
-  const ios = Platform.OS === 'ios';
   return (
     <View style={styles.center}>
       <StateGlyph variant="flat" width={140} />
@@ -28,13 +28,13 @@ export function NoWifi({ onHotspot }: Props) {
       </Text>
       <View style={[sessionStyles.actions, styles.stretch]}>
         <ThemedButton
-          label={ios ? 'Turn on Personal Hotspot' : 'Create a hotspot'}
+          label={canMakeHotspot ? 'Create a hotspot' : 'Turn on Personal Hotspot'}
           icon="hotspot"
           fill
           onPress={onHotspot}
         />
         <ThemedButton
-          label={ios ? 'Open Settings' : 'Open Wi-Fi settings'}
+          label={Platform.OS === 'android' ? 'Open Wi-Fi settings' : 'Open Settings'}
           icon="wifi"
           variant="tonal"
           fill

@@ -7,8 +7,8 @@ internal object ListenTogetherEvent {
   const val PEER_JOINED = "onPeerJoined"
   const val PEER_LEFT = "onPeerLeft"
   const val MESSAGE = "onMessage"
+  const val HOST_MESSAGE = "onHostMessage"
   const val DISCONNECTED = "onDisconnected"
   const val CLOCK = "onClock"
   const val FILE_PROGRESS = "onFileProgress"
-  const val LOCAL_NETWORK = "onLocalNetwork"
 }

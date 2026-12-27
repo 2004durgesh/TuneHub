@@ -1,25 +1,26 @@
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Platform, ScrollView, Share, useWindowDimensions, View } from 'react-native';
+import { ScrollView, Share, useWindowDimensions, View } from 'react-native';
 
-import { SheetModal } from '@/components/native/sheet/SheetModal';
 import { showAlert } from '@/components/native/alert/Alert';
+import { afterSheetCloses } from '@/components/native/sheet/afterSheetCloses';
+import { SheetModal } from '@/components/native/sheet/SheetModal';
 import {
-  getRecentSession,
+  canMakeHotspot,
+  hostOwner,
   inviteLink,
   joinCode,
   joinSession,
   ownLanAddress,
-  ownerName,
   scanForInvite,
   startHosting,
   startHotspot,
   startNearby,
   stopHotspot,
   stopNearby,
-  type RecentSession,
+  type ScanColors,
 } from '@/services/listen-together';
-import { usePlayerStore, useSessionStore, useSettingsStore } from '@/store';
+import { useSessionStore, useSettingsStore } from '@/store';
 import { colors, spacing } from '@/theme';
 import type { SessionInvite } from '@/types';
 
@@ -38,18 +39,9 @@ import { VersionMismatch } from './problems/VersionMismatch';
 
 type Props = { visible: boolean; onClose: () => void };
 
-function hostWhatPlays() {
-  void startHosting(usePlayerStore.getState().currentSong);
-}
-
-// The share sheet can't present over this one: close it, then share once it has animated away
-const SHEET_CLOSE_MS = 350;
 // Of the window: the sheet's handle and the system bars take the rest
 const MAX_HEIGHT = 0.82;
-// The hosting view's pinned title and subtitle, which the scrolling part makes room for
-const PINNED_HEADER = 64;
-// iOS's scanner card, in the app's colours (Google's scanner on Android draws its own)
-const SCAN_COLORS = {
+const SCAN_COLORS: ScanColors = {
   accent: colors.accent,
   onAccent: colors.onAccent,
   surface: colors.surfaceHigh,
@@ -57,64 +49,48 @@ const SCAN_COLORS = {
   textSecondary: colors.textSecondary,
 };
 
+function checkOnLan() {
+  void ownLanAddress().then((address) => useSessionStore.getState().setOnLan(address !== null));
+}
+
 /** Listen Together: start, join or run a session of phones playing in sync on the Wi-Fi */
 export function ListenTogetherSheet({ visible, onClose }: Props) {
   const role = useSessionStore((s) => s.role);
   const invite = useSessionStore((s) => s.invite);
-  const markUsed = useSettingsStore((s) => s.markListenTogetherUsed);
-  const { height } = useWindowDimensions();
-  const [view, setView] = useState<'main' | 'code' | 'personalHotspot'>('main');
   const ended = useSessionStore((s) => s.ended);
   const clearEnded = useSessionStore((s) => s.clearEnded);
   const localNetworkDenied = useSessionStore((s) => s.localNetworkDenied);
-  const router = useRouter();
   const onLan = useSessionStore((s) => s.onLan);
   const hotspot = useSessionStore((s) => s.hotspot);
   const setOnLan = useSessionStore((s) => s.setOnLan);
   const setHotspot = useSessionStore((s) => s.setHotspot);
-  // A code being tried: when it finds no session, the sheet goes back to it with why
-  const [codeAttempt, setCodeAttempt] = useState<string | null>(null);
-  const [codeError, setCodeError] = useState<string | null>(null);
-  const [failedCode, setFailedCode] = useState<{ ended: unknown; code: string } | null>(null);
-  if (codeAttempt && ended && ended !== failedCode?.ended) {
-    if (ended.reason === 'unreachable' || ended.reason === 'lost') {
-      setFailedCode({ ended, code: codeAttempt });
-      setCodeError(
-        `No session found for ${codeAttempt}. Check the code, and that you’re on the same Wi-Fi as the host.`,
-      );
-      setView('code');
-    }
-    setCodeAttempt(null);
-  }
-  if (codeAttempt && role === 'guest') setCodeAttempt(null);
-  const [recent, setRecent] = useState<RecentSession | null>(null);
-  const [wasVisible, setWasVisible] = useState(visible);
+  const markUsed = useSettingsStore((s) => s.markListenTogetherUsed);
+  const router = useRouter();
+  const { height } = useWindowDimensions();
+  const [view, setView] = useState<'main' | 'code' | 'personalHotspot'>('main');
+  const [pinnedHeight, setPinnedHeight] = useState(0);
+
+  // A code that found no session: the sheet goes back to it with why
+  const [failedCode, setFailedCode] = useState<string | null>(null);
+
   // A new sheet each time it opens: iOS keeps the height it last measured, and closing with the
   // keyboard up (Join with code) measured the squeezed content, so it reopened collapsed
   const [opening, setOpening] = useState(0);
+  const [wasVisible, setWasVisible] = useState(visible);
   if (visible !== wasVisible) {
     setWasVisible(visible);
-    if (visible) {
-      setRecent(getRecentSession());
-      setOpening((count) => count + 1);
-    }
-  }
-  // Leaving (or taking the session over) changes it while the sheet is open
-  const [recentRole, setRecentRole] = useState(role);
-  if (role !== recentRole) {
-    setRecentRole(role);
-    setRecent(getRecentSession());
+    if (visible) setOpening((count) => count + 1);
   }
 
   // Back to the main view once closed: changing what the sheet shows as it opens left iOS sizing
   // it from the half-swapped content (a collapsed sheet, just its handle)
   useEffect(() => {
     if (visible) return;
-    const timer = setTimeout(() => {
+    return afterSheetCloses(() => {
       setView('main');
+      setFailedCode(null);
       clearEnded();
-    }, SHEET_CLOSE_MS);
-    return () => clearTimeout(timer);
+    });
   }, [visible, clearEnded]);
 
   // Looks for nearby sessions while open; the first open makes this device visible too (and is
@@ -123,93 +99,96 @@ export function ListenTogetherSheet({ visible, onClose }: Props) {
     if (!visible) return;
     markUsed();
     void startNearby();
-    void ownLanAddress().then((address) => setOnLan(address !== null));
+    checkOnLan();
     return () => {
       void stopNearby();
     };
-  }, [visible, markUsed, setOnLan]);
+  }, [visible, markUsed]);
 
-  const joinWithCode = (invite: SessionInvite, code: string) => {
-    setCodeAttempt(code);
-    setCodeError(null);
+  const joinWithCode = (codeInvite: SessionInvite) => {
+    const code = joinCode(codeInvite);
+    setFailedCode(null);
     setView('main');
-    void joinSession(invite);
+    void joinSession(codeInvite).then((outcome) => {
+      if (outcome !== 'unreachable') return;
+      setFailedCode(code);
+      setView('code');
+    });
   };
 
   const makeHotspot = () => {
-    if (Platform.OS === 'ios') {
+    if (!canMakeHotspot) {
       setView('personalHotspot');
       return;
     }
-    void startHotspot()
-      .then((made) => {
-        setHotspot(made);
+    void startHotspot().then((result) => {
+      if (typeof result === 'object') {
+        setHotspot(result);
         setOnLan(true);
-      })
-      .catch((error: unknown) => {
-        const denied = error instanceof Error && error.message.includes('permission');
-        showAlert(
-          'Couldn’t make a hotspot',
-          denied
-            ? 'Allow Nearby devices for TuneHub in Settings, then try again.'
-            : 'Your phone didn’t start one. Turn on its hotspot in Settings, then come back.',
-        );
-      });
+        return;
+      }
+      showAlert(
+        'Couldn’t make a hotspot',
+        result === 'denied'
+          ? 'Allow Nearby devices for TuneHub in Settings, then try again.'
+          : 'Your phone didn’t start one. Turn on its hotspot in Settings, then come back.',
+      );
+    });
   };
 
   const turnOffHotspot = () => {
     void stopHotspot();
     setHotspot(null);
-    void ownLanAddress().then((address) => setOnLan(address !== null));
+    checkOnLan();
   };
 
   const startSession = () => {
     setView('main');
-    hostWhatPlays();
+    void startHosting();
   };
 
   const shareInvite = () => {
     if (!invite) return;
     const code = joinCode(invite);
+    const title = `Join my TuneHub session${code ? ` · ${code}` : ''}`;
     onClose();
-    setTimeout(() => {
-      void Share.share({
-        title: `Join my TuneHub session${code ? ` · ${code}` : ''}`,
-        message: `Join my TuneHub session${code ? ` · ${code}` : ''}\n${inviteLink(invite)}`,
-      });
-    }, SHEET_CLOSE_MS);
+    afterSheetCloses(() => void Share.share({ title, message: `${title}\n${inviteLink(invite)}` }));
   };
 
   const scanCode = () => {
-    void scanForInvite(SCAN_COLORS)
-      .then((result) => {
-        if (result === 'cancelled') return;
-        if (result === 'typeCode') {
+    void scanForInvite(SCAN_COLORS).then((result) => {
+      switch (result) {
+        case 'cancelled':
+          return;
+        case 'typeCode':
           setView('code');
           return;
-        }
-        if (result === 'other') {
+        case 'other':
           showAlert('Not a TuneHub code', 'Scan the code on the host’s Listen Together screen.');
           return;
-        }
-        setView('main');
-        void joinSession(result);
-      })
-      .catch((error: unknown) => {
-        const denied = error instanceof Error && error.message.includes('camera');
-        showAlert(
-          denied ? 'Camera is off for TuneHub' : 'Can’t scan here',
-          denied
-            ? 'Allow camera access for TuneHub in Settings, or type the code instead.'
-            : 'Point your Camera app at the code, or type the code instead.',
-        );
-      });
+        case 'cameraDenied':
+          showAlert(
+            'Camera is off for TuneHub',
+            'Allow camera access for TuneHub in Settings, or type the code instead.',
+          );
+          return;
+        case 'unavailable':
+          showAlert(
+            'Can’t scan here',
+            'Point your Camera app at the code, or type the code instead.',
+          );
+          return;
+        default:
+          setView('main');
+          void joinSession(result);
+      }
+    });
   };
 
   // Settings › About checks for a newer release; the player collapses as it opens
   const checkForUpdates = () => {
     onClose();
-    setTimeout(() => router.push('/settings/about'), SHEET_CLOSE_MS);
+    afterSheetCloses(() => router.push('/settings/about'));
   };
 
   const content =
@@ -221,7 +200,7 @@ export function ListenTogetherSheet({ visible, onClose }: Props) {
       <AskingSession />
     ) : ended?.reason === 'version' ? (
       <VersionMismatch
-        host={ended.hostName ? ownerName(ended.hostName) : 'The host'}
+        host={hostOwner(ended.hostName)}
         onCheckUpdates={checkForUpdates}
         onDismiss={onClose}
       />
@@ -229,11 +208,13 @@ export function ListenTogetherSheet({ visible, onClose }: Props) {
       <LocalNetworkOff onDismiss={onClose} />
     ) : view === 'code' ? (
       <JoinWithCode
-        key={failedCode?.code ?? 'new'}
         onScanCode={scanCode}
         onJoin={joinWithCode}
-        initialCode={failedCode?.code}
-        initialError={codeError}
+        initialCode={failedCode ?? undefined}
+        initialError={
+          failedCode &&
+          `No session found for ${failedCode}. Check the code, and that you’re on the same Wi-Fi as the host.`
+        }
       />
     ) : view === 'personalHotspot' ? (
       <PersonalHotspot onStart={startSession} />
@@ -242,19 +223,18 @@ export function ListenTogetherSheet({ visible, onClose }: Props) {
     ) : onLan === false ? (
       <NoWifi onHotspot={makeHotspot} />
     ) : (
-      <IdleSession
-        recent={recent}
-        onJoinWithCode={() => setView('code')}
-        onScanCode={scanCode}
-        onMoved={onClose}
-      />
+      <IdleSession onJoinWithCode={() => setView('code')} onScanCode={scanCode} onMoved={onClose} />
     );
 
   return (
     <SheetModal key={opening} visible={visible} onClose={onClose}>
-      {role === 'hosting' && <HostingHeader />}
+      {role === 'hosting' && (
+        <View onLayout={(event) => setPinnedHeight(event.nativeEvent.layout.height)}>
+          <HostingHeader />
+        </View>
+      )}
       <ScrollView
-        style={{ maxHeight: height * MAX_HEIGHT - (role === 'hosting' ? PINNED_HEADER : 0) }}
+        style={{ maxHeight: height * MAX_HEIGHT - (role === 'hosting' ? pinnedHeight : 0) }}
         contentContainerStyle={[sessionStyles.sheet, { paddingBottom: spacing.lg }]}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}

@@ -2,6 +2,7 @@ import { Linking, Text, View } from 'react-native';
 
 import { ThemedButton } from '@/components/native/button/ThemedButton';
 import { useSettingsStore } from '@/store';
+import { spacing } from '@/theme';
 
 import { Avatar } from '../shared/Avatar';
 import { SessionRow } from '../shared/SessionRow';
@@ -34,7 +35,7 @@ export function PersonalHotspot({ onStart }: Props) {
       <Text style={sessionStyles.subtitle}>
         iPhone can&apos;t make a hotspot from an app, so this takes a quick trip to Settings.
       </Text>
-      <View style={[sessionStyles.card, { marginTop: 16 }]}>
+      <View style={[sessionStyles.card, { marginTop: spacing.md }]}>
         {steps.map((step, index) => (
           <SessionRow
             key={step.title}

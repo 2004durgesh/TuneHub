@@ -7,9 +7,11 @@ import Network
 final class ServiceBrowser {
   // kDNSServiceErr_PolicyDenied: Local Network access is off for the app
   private static let policyDenied: DNSServiceErrorType = -65570
+  private static let restartDelay: DispatchTimeInterval = .seconds(2)
   private let queue = DispatchQueue(label: "tunehub.listen-together.browser")
   private let emit: ListenTogetherEmit
   private var browser: NWBrowser?
+  private var wanted = false
 
   init(emit: @escaping ListenTogetherEmit) {
     self.emit = emit
@@ -17,25 +19,41 @@ final class ServiceBrowser {
 
   func start() {
     queue.async {
-      guard self.browser == nil else {
-        return
-      }
-      let created = NWBrowser(
-        for: .bonjourWithTXTRecord(type: SessionServer.serviceType, domain: nil),
-        using: SessionParameters.tcp()
-      )
-      created.browseResultsChangedHandler = { [weak self] _, changes in self?.report(changes) }
-      created.stateUpdateHandler = { [weak self] state in self?.handle(state) }
-      self.browser = created
-      created.start(queue: self.queue)
+      self.wanted = true
+      self.open()
     }
   }
 
   func stop() {
     queue.async {
+      self.wanted = false
       self.browser?.cancel()
       self.browser = nil
     }
+  }
+
+  private func open() {
+    guard wanted, browser == nil else {
+      return
+    }
+    let created = NWBrowser(
+      for: .bonjourWithTXTRecord(type: SessionServer.serviceType, domain: nil),
+      using: SessionParameters.tcp()
+    )
+    created.browseResultsChangedHandler = { [weak self, weak created] _, changes in
+      guard let self, browser === created else {
+        return
+      }
+      report(changes)
+    }
+    created.stateUpdateHandler = { [weak self, weak created] state in
+      guard let self, browser === created else {
+        return
+      }
+      handle(state)
+    }
+    browser = created
+    created.start(queue: queue)
   }
 
   private func handle(_ state: NWBrowser.State) {
@@ -52,11 +70,12 @@ final class ServiceBrowser {
     }
   }
 
-  // A browser fails when the network changes under it, so a new one takes over
+  // A browser fails when the network changes under it, so a new one takes over (after a moment, so a network that
+  // keeps failing doesn't spin)
   private func restart() {
     browser?.cancel()
     browser = nil
-    start()
+    queue.asyncAfter(deadline: .now() + Self.restartDelay) { [weak self] in self?.open() }
   }
 
   private func report(_ changes: Set<NWBrowser.Result.Change>) {

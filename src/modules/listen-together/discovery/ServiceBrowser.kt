@@ -6,7 +6,9 @@ import android.net.nsd.NsdServiceInfo
 import android.os.Build
 import androidx.annotation.RequiresApi
 import java.net.Inet4Address
+import java.util.concurrent.Executor
 import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 
@@ -20,6 +22,14 @@ import java.util.concurrent.TimeUnit
 internal class ServiceBrowser(context: Context, private val emit: ListenTogetherEmit) {
   private val nsd = context.getSystemService(NsdManager::class.java)
   private val queue = Executors.newSingleThreadScheduledExecutor()
+  // NSD's callbacks can still come after `close`: they're dropped instead of throwing on NSD's thread
+  private val owner = Executor { task ->
+    try {
+      queue.execute(task)
+    } catch (e: RejectedExecutionException) {
+      // Closed
+    }
+  }
   private val pending = ArrayDeque<NsdServiceInfo>()
   private val known = LinkedHashMap<String, NsdServiceInfo>()
   private var refreshing: ScheduledFuture<*>? = null
@@ -33,11 +43,15 @@ internal class ServiceBrowser(context: Context, private val emit: ListenTogether
     val listener = object : NsdManager.DiscoveryListener {
       override fun onDiscoveryStarted(serviceType: String) = Unit
       override fun onDiscoveryStopped(serviceType: String) = Unit
-      override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) = Unit
       override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) = Unit
 
+      // So the next start tries again
+      override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) {
+        synchronized(this@ServiceBrowser) { if (discovery === this) stop() }
+      }
+
       override fun onServiceFound(info: NsdServiceInfo) {
-        queue.execute {
+        owner.execute {
           if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             watch(info)
           } else {
@@ -49,9 +63,10 @@ internal class ServiceBrowser(context: Context, private val emit: ListenTogether
       }
 
       override fun onServiceLost(info: NsdServiceInfo) {
-        queue.execute {
+        owner.execute {
           if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) unwatch(info.serviceName)
           known.remove(info.serviceName)
+          pending.removeAll { it.serviceName == info.serviceName }
           emit(ListenTogetherEvent.SERVICE_LOST, mapOf("id" to info.serviceName))
         }
       }
@@ -74,11 +89,17 @@ internal class ServiceBrowser(context: Context, private val emit: ListenTogether
     }
     refreshing?.cancel(false)
     refreshing = null
-    queue.execute {
+    owner.execute {
       pending.clear()
       known.clear()
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) watchers.keys.toList().forEach { unwatch(it) }
     }
+  }
+
+  /** The module is going: stops, then lets the executor's thread go once its queued work is done */
+  fun close() {
+    stop()
+    queue.shutdown()
   }
 
   // Before Android 14 nothing reports a changed TXT record, so known services are resolved again
@@ -96,7 +117,9 @@ internal class ServiceBrowser(context: Context, private val emit: ListenTogether
         watchers.remove(name)
       }
 
-      override fun onServiceUpdated(updated: NsdServiceInfo) = report(updated)
+      override fun onServiceUpdated(updated: NsdServiceInfo) {
+        if (watchers[name] === this) report(updated)
+      }
 
       // Discovery reports it lost too, and that unwatches it
       override fun onServiceLost() = Unit
@@ -104,7 +127,7 @@ internal class ServiceBrowser(context: Context, private val emit: ListenTogether
       override fun onServiceInfoCallbackUnregistered() = Unit
     }
     watchers[name] = callback
-    nsd.registerServiceInfoCallback(info, queue, callback)
+    nsd.registerServiceInfoCallback(info, owner, callback)
   }
 
   @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
@@ -124,15 +147,16 @@ internal class ServiceBrowser(context: Context, private val emit: ListenTogether
     @Suppress("DEPRECATION")
     nsd.resolveService(next, object : NsdManager.ResolveListener {
       override fun onServiceResolved(info: NsdServiceInfo) {
-        queue.execute {
+        owner.execute {
           resolving = false
-          report(info)
+          // Lost (or browsing stopped) while it resolved
+          if (known.containsKey(info.serviceName)) report(info)
           resolveNext()
         }
       }
 
       override fun onResolveFailed(info: NsdServiceInfo, errorCode: Int) {
-        queue.execute {
+        owner.execute {
           resolving = false
           resolveNext()
         }

@@ -4,7 +4,7 @@ import java.io.ByteArrayOutputStream
 import java.io.InputStream
 
 /** One `\n`-ended line, read a byte at a time so nothing after it is consumed; null at the end or past `limit` bytes */
-internal fun InputStream.readHeaderLine(limit: Int): String? {
+internal fun InputStream.readLineUpTo(limit: Int): String? {
   val line = ByteArrayOutputStream()
   while (line.size() <= limit) {
     val byte = read()

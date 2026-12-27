@@ -10,6 +10,8 @@ export type {
   DownloadStatus,
 } from './download';
 export type {
+  FetchingSong,
+  Hotspot,
   NearbyDevice,
   SessionEndReason,
   SessionEvent,

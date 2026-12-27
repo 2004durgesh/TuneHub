@@ -3,6 +3,11 @@ import { StyleSheet, Text, View } from 'react-native';
 import { BusyIndicator } from '@/components/native/progress/BusyIndicator';
 import { colors, radii, spacing, tabularNums, typography } from '@/theme';
 
+import { signedMs } from './signedMs';
+
+// Closer than this, no one hears two phones apart
+const IN_SYNC_MS = 30;
+
 type Props = { driftMs: number | null; buffering?: boolean };
 
 /** How in sync a device is: in sync, buffering, syncing, or how far off */
@@ -15,7 +20,7 @@ export function SyncChip({ driftMs, buffering = false }: Props) {
       </View>
     );
   }
-  if (Math.abs(driftMs) < 30) {
+  if (Math.abs(driftMs) < IN_SYNC_MS) {
     return (
       <View style={styles.inline}>
         <View style={styles.dot} />
@@ -23,10 +28,9 @@ export function SyncChip({ driftMs, buffering = false }: Props) {
       </View>
     );
   }
-  const rounded = Math.round(driftMs);
   return (
     <View style={styles.chip}>
-      <Text style={[styles.chipText, tabularNums]}>{`${rounded > 0 ? '+' : ''}${rounded} ms`}</Text>
+      <Text style={[styles.chipText, tabularNums]}>{signedMs(driftMs)}</Text>
     </View>
   );
 }

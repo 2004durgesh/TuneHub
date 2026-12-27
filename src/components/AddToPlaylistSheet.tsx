@@ -7,6 +7,7 @@ import { AppIcon } from '@/components/app-icon';
 import { ThemedButton } from '@/components/native/button/ThemedButton';
 import { ThemedTextInput } from '@/components/native/text-input/ThemedTextInput';
 import { SheetModal } from '@/components/native/sheet/SheetModal';
+import { afterSheetCloses } from '@/components/native/sheet/afterSheetCloses';
 import { showToast } from '@/components/Toast';
 import { addSongsToPlaylist, createPlaylist, getAllPlaylists } from '@/services/player/playerQueue';
 import { colors, radii, spacing, typography } from '@/theme';
@@ -79,9 +80,8 @@ export function AddToPlaylistSheet({ songs, suggestedName = '', onClose }: Props
   const handleNewPlaylist = () => {
     const target = songs;
     if (target == null) return;
-    // Close this sheet first, then prompt — avoids stacking two Modals.
     onClose();
-    setTimeout(() => {
+    afterSheetCloses(() => {
       if (Platform.OS === 'ios') {
         Alert.prompt(
           'New Playlist',
@@ -96,7 +96,7 @@ export function AddToPlaylistSheet({ songs, suggestedName = '', onClose }: Props
         setNameFieldKey((k) => k + 1);
         setShowCreateModal(true);
       }
-    }, 350);
+    });
   };
 
   const handleCreateConfirm = () => {

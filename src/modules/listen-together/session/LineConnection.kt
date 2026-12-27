@@ -1,8 +1,7 @@
 package com.anonymous.tunehub.modules
 
-import java.io.BufferedReader
+import java.io.BufferedInputStream
 import java.io.IOException
-import java.io.InputStreamReader
 import java.net.Socket
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
@@ -52,11 +51,12 @@ internal class LineConnection(
     onClosed()
   }
 
+  // Ends at a peer sending one endless line, as on iOS
   private fun read() {
     try {
-      val reader = BufferedReader(InputStreamReader(socket.getInputStream(), Charsets.UTF_8))
+      val input = BufferedInputStream(socket.getInputStream())
       while (true) {
-        val line = reader.readLine() ?: break
+        val line = input.readLineUpTo(MAX_LINE_BYTES) ?: break
         onLine(line, MonotonicClock.nowMs())
       }
     } catch (e: IOException) {
@@ -83,5 +83,9 @@ internal class LineConnection(
     } catch (e: IOException) {
       close()
     }
+  }
+
+  private companion object {
+    const val MAX_LINE_BYTES = 4 * 1024 * 1024
   }
 }

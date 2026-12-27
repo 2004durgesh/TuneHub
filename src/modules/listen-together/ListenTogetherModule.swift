@@ -1,6 +1,5 @@
 // The app target imports Expo modules as internal (see SceneDelegate.swift), so this module is internal too
 internal import ExpoModulesCore
-import UIKit
 
 /// Listen Together's transport: a session server for the host, a client for a guest, Bonjour to find each other, and
 /// the monotonic clock both sides time playback by. Messages are JSON lines JS writes and reads; clock sync is native.
@@ -22,11 +21,17 @@ final class ListenTogetherModule: Module {
       ListenTogetherEvent.peerJoined,
       ListenTogetherEvent.peerLeft,
       ListenTogetherEvent.message,
+      ListenTogetherEvent.hostMessage,
       ListenTogetherEvent.disconnected,
       ListenTogetherEvent.clock,
       ListenTogetherEvent.fileProgress,
       ListenTogetherEvent.localNetwork
     )
+
+    // Made here, on one thread: a lazy var first used from two queues at once is made twice
+    OnCreate {
+      _ = (self.server, self.client, self.browser, self.files, self.fetcher)
+    }
 
     Function("now") { MonotonicClock.nowMs() }
 
@@ -50,8 +55,6 @@ final class ListenTogetherModule: Module {
     AsyncFunction("stopAdvertising") { self.server.stopAdvertising() }
 
     Function("send") { (peerId: String, line: String) in self.server.send(to: peerId, line) }
-
-    Function("broadcast") { (line: String) in self.server.broadcast(line) }
 
     Function("kick") { (peerId: String) in self.server.kick(peerId) }
 
@@ -83,20 +86,9 @@ final class ListenTogetherModule: Module {
 
     AsyncFunction("clearFetchedFiles") { (keep: [String]) in self.fetcher.clear(keep: Set(keep)) }
 
-    AsyncFunction("scanCode") { (colors: [String: String]) async throws -> String? in
+    AsyncFunction("scanCode") { (colors: ScanColors) async throws -> [String: String]? in
       try await QrScanner.scan(colors: colors)
     }
-
-    // An app can't make a hotspot on iOS: the sheet sends people to Personal Hotspot instead
-    AsyncFunction("startLocalHotspot") { () throws -> [String: String] in
-      throw ListenTogetherError.hotspotUnavailable
-    }
-
-    AsyncFunction("stopLocalHotspot") {}
-
-    AsyncFunction("copyText") { (text: String) in
-      UIPasteboard.general.string = text
-    }.runOnQueue(.main)
 
     OnDestroy {
       self.client.disconnect()

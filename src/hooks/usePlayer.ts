@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { shuffled } from '@/components/collection/collectionUtils';
 import type { Song } from '@/types';
+import { hostOwner } from '@/services/listen-together';
 import { getPlaybackSession, savePlaybackSession } from '@/services/storage/session';
 import { showToast } from '@/components/Toast';
 import { usePlayerStore, useSessionStore, useSettingsStore } from '@/store';
@@ -104,7 +105,8 @@ function saveSessionOnChange() {
 }
 
 // Shuffle is a mode: with it on, a new list starts at the tapped song and the rest play shuffled.
-export function playSongs(songs: Song[], startIndex = 0) {
+export async function playSongs(songs: Song[], startIndex = 0) {
+  if (followingHost()) return;
   return playNowService(songs, startIndex, usePlayerStore.getState().shuffle);
 }
 
@@ -113,6 +115,7 @@ export function playSongs(songs: Song[], startIndex = 0) {
  * the list follows it, shuffled; otherwise the list starts shuffled.
  */
 export async function shuffleSongs(songs: Song[]) {
+  if (followingHost()) return;
   const currentId = usePlayerStore.getState().currentSong?.id;
   if (currentId != null && songs.some((song) => song.id === currentId)) {
     if (await replaceUpcoming(shuffled(songs))) return playService();
@@ -153,11 +156,14 @@ export function usePlayer() {
   };
 }
 
-/** True (and says so) while this device follows a Listen Together host, which controls playback */
+/**
+ * True (and says so) while this device follows a Listen Together host, which controls playback: every
+ * way to start or steer playback here checks it
+ */
 export function followingHost(): boolean {
   const { role, hostName } = useSessionStore.getState();
   if (role !== 'guest') return false;
-  showToast(`${hostName ?? 'The host'} controls playback`);
+  showToast(`${hostOwner(hostName)} controls playback`);
   return true;
 }
 

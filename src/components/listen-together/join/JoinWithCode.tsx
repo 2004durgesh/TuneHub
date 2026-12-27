@@ -5,7 +5,7 @@ import { ThemedButton } from '@/components/native/button/ThemedButton';
 import { ThemedTextInput } from '@/components/native/text-input/ThemedTextInput';
 import { normalizeCode, ownLanAddress, parseJoinCode } from '@/services/listen-together';
 import type { SessionInvite } from '@/types';
-import { colors, fonts, spacing, typography } from '@/theme';
+import { colors, radii, spacing, typography } from '@/theme';
 
 import { sessionStyles } from '../shared/sessionStyles';
 
@@ -14,8 +14,8 @@ const CODE_TEXT = { fontSize: 22, fontWeight: '800', letterSpacing: 3 } as const
 
 type Props = {
   onScanCode: () => void;
-  /** A code that reads as an invite: the sheet joins it (`code` as typed, for an error later) */
-  onJoin: (invite: SessionInvite, code: string) => void;
+  /** A code that reads as an invite: the sheet joins it */
+  onJoin: (invite: SessionInvite) => void;
   /** Back here after a code found no session: the code again, and why */
   initialCode?: string;
   initialError?: string | null;
@@ -37,8 +37,7 @@ export function JoinWithCode({ onScanCode, onJoin, initialCode = '', initialErro
       return;
     }
     setError(null);
-    // The invite's name is the code as the host shows it (K7Q·2MX), however it was typed
-    onJoin(invite, invite.hostName);
+    onJoin(invite);
   };
 
   return (
@@ -63,7 +62,7 @@ export function JoinWithCode({ onScanCode, onJoin, initialCode = '', initialErro
         />
       </View>
       <Text style={[styles.helper, error != null && styles.helperError]}>
-        {error ?? '7 letters and numbers. You need to be on the same Wi-Fi as the host.'}
+        {error ?? 'Letters and numbers. You need to be on the same Wi-Fi as the host.'}
       </Text>
       <View style={sessionStyles.actions}>
         <ThemedButton label="Join" fill onPress={() => void join()} />
@@ -91,7 +90,7 @@ const styles = StyleSheet.create({
     height: 64,
     justifyContent: 'center',
     paddingHorizontal: spacing.md,
-    borderRadius: 12,
+    borderRadius: radii.md,
     borderWidth: 2,
     borderColor: colors.accent,
     backgroundColor: colors.surface,
@@ -100,9 +99,7 @@ const styles = StyleSheet.create({
     borderColor: colors.error,
   },
   helper: {
-    fontFamily: fonts.regular,
-    fontSize: 13,
-    lineHeight: 18,
+    ...typography.metadata,
     color: colors.textSecondary,
     marginTop: spacing.xs,
   },

@@ -4,7 +4,6 @@ import {
   Host,
 } from '@expo/ui/jetpack-compose';
 import { size as sizeModifier } from '@expo/ui/jetpack-compose/modifiers';
-import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { colors } from '@/theme';
@@ -13,11 +12,9 @@ export type ProgressRingProps = {
   /** 0–1; null spins, for a wait of unknown length (buffering). */
   progress: number | null;
   size?: number;
-  /** M3 Expressive wavy ring (Android); a plain bar on iOS either way. */
+  /** M3 Expressive wavy ring (Android); iOS's gauge has no wavy kind. */
   wavy?: boolean;
   accessibilityLabel?: string;
-  /** Centred over the ring (e.g. the stop square on Download all). Android only. */
-  children?: ReactNode;
 };
 
 /** Progress ring: Compose's. iOS: a SwiftUI capacity gauge (`.ios.tsx`). */
@@ -26,7 +23,6 @@ export function ProgressRing({
   size = 20,
   wavy = false,
   accessibilityLabel,
-  children,
 }: ProgressRingProps) {
   const Indicator = wavy ? CircularWavyProgressIndicator : CircularProgressIndicator;
   return (
@@ -47,11 +43,6 @@ export function ProgressRing({
           modifiers={[sizeModifier(size, size)]}
         />
       </Host>
-      {children != null && <View style={styles.center}>{children}</View>}
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  center: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
-});

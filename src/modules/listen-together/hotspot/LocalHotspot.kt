@@ -14,10 +14,10 @@ import kotlin.coroutines.resumeWithException
 /**
  * A local-only hotspot: a Wi-Fi network without internet sharing, so phones with no Wi-Fi around can
  * still find each other. It stays on while the reservation is kept (until `stop` or the app goes).
- * The main thread owns the reservation: `start` moves there, `stop` is called there, and the
- * callbacks come there.
+ * The main thread owns the reservation: `start` and `stop` move there, and the callbacks come there.
  */
 internal class LocalHotspot(private val context: Context) {
+  private val main = Handler(Looper.getMainLooper())
   private var reservation: WifiManager.LocalOnlyHotspotReservation? = null
 
   /** Starts the hotspot (or keeps it) and returns its network name and password */
@@ -29,8 +29,10 @@ internal class LocalHotspot(private val context: Context) {
   }
 
   fun stop() {
-    reservation?.close()
-    reservation = null
+    main.post {
+      reservation?.close()
+      reservation = null
+    }
   }
 
   private suspend fun startReservation(): WifiManager.LocalOnlyHotspotReservation {
@@ -51,7 +53,7 @@ internal class LocalHotspot(private val context: Context) {
             continuation.resumeWithException(IllegalStateException("The hotspot didn't start (reason $reason)"))
           }
         }
-      }, Handler(Looper.getMainLooper()))
+      }, main)
     }
   }
 

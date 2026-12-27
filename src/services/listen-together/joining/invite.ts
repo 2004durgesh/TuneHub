@@ -36,24 +36,17 @@ export function inviteLink(invite: SessionInvite): string {
     `h=${encodeURIComponent(invite.address)}`,
     `p=${invite.port}`,
     `t=${encodeURIComponent(invite.token)}`,
-    `n=${encodeURIComponent(invite.hostName)}`,
-  ].join('&');
-  return `tunehub://join?${query}`;
+    invite.hostName && `n=${encodeURIComponent(invite.hostName)}`,
+  ];
+  return `tunehub://join?${query.filter(Boolean).join('&')}`;
 }
 
 /** An invite from the join link's parameters, or null when they don't make one */
-export function parseInvite(
-  params: Record<string, string | string[] | undefined>,
-): SessionInvite | null {
-  const value = (key: string) => {
-    const raw = params[key];
-    return Array.isArray(raw) ? raw[0] : raw;
-  };
-  const address = value('h');
-  const port = Number(value('p'));
-  const token = value('t');
+export function parseInvite(params: Record<string, string | undefined>): SessionInvite | null {
+  const { h: address, t: token, n: hostName } = params;
+  const port = Number(params.p);
   if (!address || !token || !Number.isInteger(port) || port <= 0 || port > 65535) return null;
-  return { address, port, token, hostName: value('n') || address };
+  return { address, port, token, hostName: hostName || undefined };
 }
 
 /** The invite a scanned QR code or a pasted link holds, or null when it's something else */
@@ -69,11 +62,11 @@ export function inviteFromLink(text: string): SessionInvite | null {
 }
 
 /**
- * The code under the QR code, `K7Q·2MX`: the last two parts of the host's address and the token. A
- * guest fills in the first two parts from its own address. A host that couldn't listen on
- * SESSION_PORT adds its port (`K7Q·2MXA·4DQ8`).
+ * The code under the QR code in its parts, `K7Q` `2MX`: the last two parts of the host's address and
+ * the token. A guest fills in the first two parts from its own address. A host that couldn't listen on
+ * SESSION_PORT adds its port (`K7Q` `2MXA` `4DQ8`).
  */
-export function joinCode(invite: SessionInvite): string | null {
+export function joinCodeParts(invite: SessionInvite): string[] | null {
   const parts = invite.address.split('.').map(Number);
   const token = fromBase32(invite.token);
   if (parts.length !== 4 || parts.some((part) => !(part >= 0 && part <= 255))) return null;
@@ -81,10 +74,15 @@ export function joinCode(invite: SessionInvite): string | null {
   const host = parts[2] * 256 + parts[3];
   if (invite.port === SESSION_PORT) {
     const code = toBase32(host * TOKEN_RANGE + token, 7);
-    return `${code.slice(0, 3)}·${code.slice(3)}`;
+    return [code.slice(0, 3), code.slice(3)];
   }
   const code = toBase32((host * 65536 + invite.port) * TOKEN_RANGE + token, 11);
-  return `${code.slice(0, 3)}·${code.slice(3, 7)}·${code.slice(7)}`;
+  return [code.slice(0, 3), code.slice(3, 7), code.slice(7)];
+}
+
+/** The code as people read and type it: `K7Q·2MX` */
+export function joinCode(invite: SessionInvite): string | null {
+  return joinCodeParts(invite)?.join('·') ?? null;
 }
 
 /** What a typed code reads as: separators dropped, the letters people mix up mapped back */
@@ -108,26 +106,25 @@ export function parseJoinCode(text: string, ownAddress: string | null): SessionI
   const [host, port] =
     code.length === 7 ? [rest, SESSION_PORT] : [Math.floor(rest / 65536), rest % 65536];
   if (host > 65535 || port === 0) return null;
-  const address = `${prefix.join('.')}.${Math.floor(host / 256)}.${host % 256}`;
-  return { address, port, token, hostName: `${code.slice(0, 3)}·${code.slice(3, 7)}` };
+  return { address: `${prefix.join('.')}.${Math.floor(host / 256)}.${host % 256}`, port, token };
 }
 
 /** A session this device listened to: Rejoin offers it for an hour after leaving */
-export type RecentSession = SessionInvite & { leftAt: number | null };
+export type RecentSession = Required<SessionInvite> & { leftAt: number | null };
 
-export function getRecentSession(now = Date.now()): RecentSession | null {
+export function getRecentSession(): RecentSession | null {
   const raw = storage.getString(RECENT_KEY);
   if (!raw) return null;
   try {
     const recent = JSON.parse(raw) as RecentSession;
-    if (recent.leftAt !== null && now - recent.leftAt > RECENT_MAX_AGE_MS) return null;
+    if (recent.leftAt !== null && Date.now() - recent.leftAt > RECENT_MAX_AGE_MS) return null;
     return recent;
   } catch {
     return null;
   }
 }
 
-export function rememberSession(invite: SessionInvite) {
+export function rememberSession(invite: Required<SessionInvite>) {
   storage.set(RECENT_KEY, JSON.stringify({ ...invite, leftAt: null } satisfies RecentSession));
 }
 

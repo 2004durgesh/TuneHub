@@ -21,7 +21,7 @@ internal class FileServer {
   fun start(directories: List<File>, key: String): Int {
     this.directories = directories
     this.key = key
-    listening?.let { return it.localPort }
+    listening?.takeIf { !it.isClosed }?.let { return it.localPort }
     val socket = ServerSocket(0)
     listening = socket
     thread(name = "ListenTogetherFiles", isDaemon = true) { accept(socket) }
@@ -44,6 +44,8 @@ internal class FileServer {
       val client = try {
         socket.accept()
       } catch (e: IOException) {
+        // Stopped, or the socket failed: closed either way, so the next start listens again
+        runCatching { socket.close() }
         return
       }
       thread(name = "ListenTogetherFile", isDaemon = true) { serve(client) }
@@ -55,7 +57,7 @@ internal class FileServer {
       client.use { socket ->
         socket.soTimeout = REQUEST_TIMEOUT_MS
         val output = socket.getOutputStream()
-        val file = socket.getInputStream().readHeaderLine(FileLines.MAX_LINE)?.let { fileFor(it) }
+        val file = socket.getInputStream().readLineUpTo(FileLines.MAX_LINE)?.let { fileFor(it) }
         if (file == null) {
           output.write("${FileLines.NO}\n".toByteArray())
           output.flush()

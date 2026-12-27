@@ -40,10 +40,10 @@ class ListenTogetherModule : Module() {
       ListenTogetherEvent.PEER_JOINED,
       ListenTogetherEvent.PEER_LEFT,
       ListenTogetherEvent.MESSAGE,
+      ListenTogetherEvent.HOST_MESSAGE,
       ListenTogetherEvent.DISCONNECTED,
       ListenTogetherEvent.CLOCK,
       ListenTogetherEvent.FILE_PROGRESS,
-      ListenTogetherEvent.LOCAL_NETWORK,
     )
 
     Function("now") { MonotonicClock.nowMs() }
@@ -66,15 +66,16 @@ class ListenTogetherModule : Module() {
 
     Function("send") { peerId: String, line: String -> server.send(peerId, line) }
 
-    Function("broadcast") { line: String -> server.broadcast(line) }
-
     Function("kick") { peerId: String -> server.kick(peerId) }
 
     AsyncFunction("startBrowsing") { browser.start() }
 
     AsyncFunction("stopBrowsing") { browser.stop() }
 
-    AsyncFunction("connect") { host: String, port: Int -> client.connect(host, port) }
+    // Blocks until connected: on IO, not the one thread every AsyncFunction in the app shares
+    AsyncFunction("connect") Coroutine { host: String, port: Int ->
+      withContext(Dispatchers.IO) { client.connect(host, port) }
+    }
 
     Function("sendToHost") { line: String -> client.send(line) }
 
@@ -94,16 +95,15 @@ class ListenTogetherModule : Module() {
     AsyncFunction("clearFetchedFiles") { keep: List<String> -> fetcher.clear(keep.toSet()) }
 
     // Google's scanner draws its own screen; the colours are for iOS's
-    AsyncFunction("scanCode") Coroutine { _: Map<String, String> ->
+    AsyncFunction("scanCode") Coroutine { _: Map<String, Any?> ->
       QrScanner.scan(requireNotNull(appContext.currentActivity) { "No activity to scan from" })
     }
 
     AsyncFunction("startLocalHotspot") Coroutine { ->
-      check(requestHotspotPermission(appContext.permissions)) { "No permission for a hotspot" }
-      hotspot.start()
+      if (requestHotspotPermission(appContext.permissions)) hotspot.start() else null
     }
 
-    AsyncFunction("stopLocalHotspot") { hotspot.stop() }.runOnQueue(Queues.MAIN)
+    AsyncFunction("stopLocalHotspot") { hotspot.stop() }
 
     AsyncFunction("copyText") { text: String ->
       context().getSystemService(ClipboardManager::class.java)
@@ -111,12 +111,12 @@ class ListenTogetherModule : Module() {
     }.runOnQueue(Queues.MAIN)
 
     OnDestroy {
-      client.disconnect()
+      client.close()
       server.stop()
       files.stop()
       // Only what was used: creating them needs the React context, which may be gone by now
       if (advertiserHolder.isInitialized()) advertiser.stop()
-      if (browserHolder.isInitialized()) browser.stop()
+      if (browserHolder.isInitialized()) browser.close()
       if (hotspotHolder.isInitialized()) hotspot.stop()
       if (fetcherHolder.isInitialized()) fetcher.cancelAll()
     }

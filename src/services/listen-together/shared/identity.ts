@@ -27,7 +27,11 @@ export function defaultDeviceName(): string {
   return Model || 'Android phone';
 }
 
-/** Who a device belongs to, for the copy: "Riya" from "Riya's iPhone"; other names stay whole */
-export function ownerName(deviceName: string): string {
-  return /^(.+?)['’]s\s/.exec(deviceName)?.[1] ?? deviceName;
+/**
+ * Whom a host's phone belongs to, as the copy names it: "Riya" for "Riya's iPhone", other names whole,
+ * "the host" before it has said
+ */
+export function hostOwner(hostName: string | null | undefined): string {
+  if (!hostName) return 'the host';
+  return /^(.+?)['’]s\s/.exec(hostName)?.[1] ?? hostName;
 }

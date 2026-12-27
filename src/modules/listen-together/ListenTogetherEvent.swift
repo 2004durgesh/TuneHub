@@ -5,6 +5,7 @@ enum ListenTogetherEvent {
   static let peerJoined = "onPeerJoined"
   static let peerLeft = "onPeerLeft"
   static let message = "onMessage"
+  static let hostMessage = "onHostMessage"
   static let disconnected = "onDisconnected"
   static let clock = "onClock"
   static let fileProgress = "onFileProgress"

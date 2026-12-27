@@ -109,11 +109,11 @@ Map controls to `@expo/ui`:
     an `RNHostView` WITHOUT `matchContents` — there, `matchContents` collapses it to zero and
     the sheet won't open.
   - `containerColor`/`contentColor` set the sheet's native background/foreground.
-  - Two sheets still can't transition instantly (see the rule below); `SongActionSheet`
-    delays opening `AddToPlaylistSheet` by ~350ms.
+  - Two sheets still can't transition instantly (see the rule below).
 - Two Modals can't present at once on Android (and a modal can't present while another
-  dismisses). When one sheet opens another, close the first, then open the next after it
-  finishes animating (`SongActionSheet` already does this with a ~350ms delay).
+  dismisses), and a toast draws under an open sheet. Whatever follows a sheet (another sheet, a
+  prompt, the share sheet, a toast, a push) closes it, then runs in `afterSheetCloses(action)`
+  (`src/components/native/sheet/afterSheetCloses.ts`, which owns the ~350 ms).
 - **`List` (native grouped list) — use this exact pattern.** `List` is a Compose
   `LazyColumn` / SwiftUI `List`, i.e. an infinitely-scrollable container. It MUST live in a
   **bounded, full-height** `Host`: `<Host style={{ flex: 1 }} colorScheme="dark">`.
@@ -324,14 +324,18 @@ buttons in the player and mini bar, plus rgba overlays (`glass`, `panelGlass`, `
 
 - Phones on the same Wi-Fi play in sync, no server. The host's player is the source of truth;
   guests follow it and request songs (the song menu shows Request instead of Play Now / Next /
-  Queue). Guests can't use transport controls: `followingHost()`
-  (`src/hooks/usePlayer.ts`) blocks them with a toast. Opened from the full player's Together
+  Queue). Guests can't steer playback: `followingHost()` (`src/hooks/usePlayer.ts`) blocks
+  transport controls, `playSongs` and `shuffleSongs` (every list, the queue) with a toast. Opened from the full player's Together
   pill (`src/components/listen-together/ListenTogetherSheet.tsx`); joins also come from
   `tunehub://join?h=&p=&t=&n=` (`src/app/join.tsx`, built by `inviteLink`).
 - Native transport (`src/modules/listen-together/`, inline module): TCP with newline-delimited
   JSON, Bonjour/NSD `_tunehub._tcp` (TXT: v, id, name, role, n, a, p), and clock sync done
   natively (`#ping` / `#pong` lines answered on the socket thread; the guest keeps the lowest
-  round-trip of the last 8 and reports `onClock`). `startServer()` is idempotent and is the truth
+  round-trip of the last 8 and reports `onClock`). Guests' lines reach the host as `onMessage`
+  (`peerId`), the host's reach the guest as `onHostMessage`; `onDisconnected` means an open
+  connection to the host dropped (never a failed connect). Expected outcomes are values, not
+  errors: `scanCode` returns a `kind` (text / typeCode / cameraDenied) or null, and
+  `startLocalHotspot` null without permission. `startServer()` is idempotent and is the truth
   for the port; JS never caches it. `kick` / `stopServer` close after queued writes flush, so a
   parting `ended` still arrives. iOS needs `NSLocalNetworkUsageDescription` + `NSBonjourServices`
   (`app.json` `ios.infoPlist`).
@@ -340,13 +344,19 @@ buttons in the player and mini bar, plus rgba overlays (`glass`, `panelGlass`, `
   transport), `discovery/`, `files/`, `scanner/`, `hotspot/` — Kotlin and Swift side by side, every
   Kotlin file in package `com.anonymous.tunehub.modules` (autolinking scans the folder recursively
   and takes the package from the file; Xcode syncs `src/modules` recursively). The service: `index.ts`
-  (the only entry for the rest of the app), `session/` (host, guest, handoff), `joining/` (invite,
+  (the only entry for the rest of the app; it wires the native events once, at import),
+  `session/` (host, guest, handoff, `hostLink`, `sync`, `hostFiles`), `joining/` (invite,
   presence, hotspot), `shared/` (protocol, config, identity, events). The UI:
   `ListenTogetherSheet.tsx`, then one folder per sheet view (`idle/`, `join/`, `host/`, `guest/`,
   `hotspot/`, `problems/`) and `shared/` for what several use (rows, avatar, QR code, styles).
-- Only `src/services/listen-together/` imports the module: `shared/protocol.ts` (messages,
-  validation), `session/host.ts` (state on every change + 2 s heartbeat, admission, requests),
-  `session/guest.ts` (follows snapshots — see Sync below; mirrors the host's queue — on welcome, on every `queue`, and
+- Only `src/services/listen-together/` imports the module, through `listenTogether()` (throws in
+  builds without it; `listenTogetherAvailable` hides the feature there): `shared/protocol.ts`
+  (messages, validation), `session/host.ts` (state on every change + 2 s heartbeat, admission,
+  requests; owns its end, a takeover included, and emits a new invite when the token resets),
+  `session/hostLink.ts` (the connection to a host: whoever connects — a guest, or a device moving
+  its playback — gets its lines, its close and the clock, through a link only it can send on or
+  close), `session/guest.ts` (one session object per join, so work left over from an ended one
+  stops; `joinSession` resolves to how the join turned out; follows snapshots — see Sync below; mirrors the host's queue — on welcome, on every `queue`, and
   after skipping to a queued song — then checks it: songs it queued before joining (nitro can't
   clear its temporary queue) make it reload the host's queue at the same spot, so Up next is the
   host's on every phone; ends as `unreachable` without an answer in 6 s; a dropped connection or
@@ -355,8 +365,10 @@ buttons in the player and mini bar, plus rgba overlays (`glass`, `panelGlass`, `
   offers Rejoin), `joining/presence.ts`, `joining/invite.ts`. It reports through
   `subscribeSession` events; `useListenTogetherBridge` (root layout) feeds `sessionStore`, shows
   the toasts, syncs settings (`syncOffsetMs`, `deviceName`, `visibleNearby`,
-  `autoAcceptRequests`) and, on start, clears native state a reload or OTA restart left behind.
-- Sync (`session/guest.ts`, measured with the lab, below): every pass compares the guest's position
+  `autoAcceptRequests`). Native state a reload or OTA restart left behind is cleared once
+  (`resetListenTogether`) before anything starts a session: a link that opened the app runs before
+  the root layout's effects.
+- Sync (`session/sync.ts`, driven by the guest's passes, measured with the lab, below): every pass compares the guest's position
   with the host's snapshot extrapolated on the synced clock. Past 250 ms it seeks. Under that,
   Android nudges the speed 1% per 10 ms (≤ 3%) from 6 ms until within 2 ms; iOS never changes the
   speed — every `rate` change sets AVPlayer back 15–35 ms (`speedChangeSlips` in the player
@@ -376,20 +388,23 @@ buttons in the player and mini bar, plus rgba overlays (`glass`, `panelGlass`, `
   place of the seek bar and a ring around play), and prefetches the next one, then re-mirrors the
   queue so it plays the file. Snapshots say whether the host has the song (`hostHasFile`) and
   `welcome` / `queue` list the upcoming ones it has (`withFiles`), so guests only ask for those:
-  asking for a streamed song cost a round trip at every track change. Only
+  asking for a streamed song cost a round trip at every track change (`session/hostFiles.ts`). Only
   the now-playing queue plays these files (`sessionFiles.ts` → `songToTrack(song, localUri)`);
-  `clearFetchedFiles` keeps those the queue still holds (on join, leave and app start).
+  `clearFetchedFiles` keeps those the queue still holds, on disk and in that map (on join, leave
+  and app start). A guest that takes over keeps them, and serves them as the host.
 - Errors in the sheet (`SessionProblem`): a version end shows `VersionMismatch` (Check for
   updates opens Settings › About); on iOS a browser waiting with `kDNSServiceErr_PolicyDenied`
   (`onLocalNetwork`) shows `LocalNetworkOff`, which clears itself once the browser turns ready
   (the sheet browses while open). The simulator doesn't enforce Local Network access: set
   `sessionStore.localNetworkDenied` with the sheet open to see it. `welcome` carries the token, so
   a guest let in from Nearby reconnects and rejoins without asking; the host drops a phone's old
-  connection when it says hello again.
+  connection when it says hello again, and lets a phone it let in back without asking, even after
+  Reset code.
 - Play here instead (a guest): with others listening it starts hosting and sends `takeOver`
   with its port and token; the host sends the others `migrate` (they reconnect without stopping
   the music, re-learning the clock), then stops hosting and pauses. Alone, the guest just keeps
-  playing. Copy names the host by `ownerName` ("Riya" for "Riya's iPhone").
+  playing. Copy names a host by `hostOwner` ("Riya" for "Riya's iPhone", "the host" before it
+  has said), never by its raw device name; copy that might lack a name doesn't open with it.
 - Android's NSD resolves a service's TXT record once, when found. From Android 14 `ServiceBrowser`
   watches each service (`registerServiceInfoCallback`), so a host that ends or a new listener
   count updates Nearby; before that it resolves every known service again each 15 s. The

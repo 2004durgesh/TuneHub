@@ -1,20 +1,23 @@
 import { create } from 'zustand';
 import type {
+  FetchingSong,
+  Hotspot,
   NearbyDevice,
   SessionEndReason,
   SessionInvite,
   SessionPeer,
-  Song,
   SongRequest,
 } from '@/types';
 
-// Listen Together's live state. Pure: useListenTogetherBridge feeds it the session service's events.
+// Listen Together's live state. Pure: useListenTogetherBridge feeds it the session service's events,
+// and the sheet what it checks itself (on a LAN, its hotspot) and the host's Invite only switch, which
+// the bridge passes on to the service.
 
 export type SessionRole = 'idle' | 'hosting' | 'joining' | 'pending' | 'guest';
 
 type SessionState = {
   role: SessionRole;
-  /** The host: this device when hosting, whom it listens with as a guest */
+  /** Joining or listening: the host's device name, once known */
   hostName: string | null;
   invite: SessionInvite | null;
   /** Hosting: no joins from Nearby, only with the invite's token */
@@ -26,13 +29,11 @@ type SessionState = {
   driftMs: number | null;
   /** As a guest: how many listen to the host, this device included */
   listeners: number;
-  /** As a guest: the song coming from the host's phone (the offline party), and how much has */
-  fetching: { song: Song; fraction: number } | null;
+  fetching: FetchingSong | null;
   ended: { reason: SessionEndReason; hostName: string | null } | null;
   /** On a local network (Wi-Fi or a hotspot) as the sheet last checked; null before it has */
   onLan: boolean | null;
-  /** Android: the hotspot this phone runs for Listen Together */
-  hotspot: { ssid: string; password: string } | null;
+  hotspot: Hotspot | null;
   /** iOS: Local Network access is off, so nothing on the Wi-Fi can be found or joined */
   localNetworkDenied: boolean;
 };
@@ -40,7 +41,6 @@ type SessionState = {
 type SessionStore = SessionState & {
   setRole: (role: SessionRole, hostName?: string | null) => void;
   setInvite: (invite: SessionInvite | null) => void;
-  setInviteToken: (token: string) => void;
   setInviteOnly: (inviteOnly: boolean) => void;
   upsertPeer: (peer: SessionPeer) => void;
   removePeer: (peerId: string) => void;
@@ -50,11 +50,11 @@ type SessionStore = SessionState & {
   removeNearby: (id: string) => void;
   setDrift: (driftMs: number | null) => void;
   setListeners: (listeners: number) => void;
-  setFetching: (fetching: { song: Song; fraction: number } | null) => void;
+  setFetching: (fetching: FetchingSong | null) => void;
   setEnded: (reason: SessionEndReason, hostName: string | null) => void;
   clearEnded: () => void;
   setOnLan: (onLan: boolean) => void;
-  setHotspot: (hotspot: { ssid: string; password: string } | null) => void;
+  setHotspot: (hotspot: Hotspot | null) => void;
   setLocalNetworkDenied: (denied: boolean) => void;
 };
 
@@ -78,14 +78,9 @@ export const useSessionStore = create<SessionStore>((set) => ({
   hotspot: null,
   localNetworkDenied: false,
 
-  setRole: (role, hostName) =>
-    set((s) =>
-      role === 'idle'
-        ? { ...EMPTY_SESSION }
-        : { role, hostName: hostName === undefined ? s.hostName : hostName, ended: null },
-    ),
+  setRole: (role, hostName = null) =>
+    set(role === 'idle' ? { ...EMPTY_SESSION } : { role, hostName, ended: null }),
   setInvite: (invite) => set({ invite }),
-  setInviteToken: (token) => set((s) => (s.invite ? { invite: { ...s.invite, token } } : {})),
   setInviteOnly: (inviteOnly) => set({ inviteOnly }),
   upsertPeer: (peer) =>
     set((s) => {

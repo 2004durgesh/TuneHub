@@ -7,7 +7,7 @@ import { AppIcon } from '@/components/app-icon';
 import { ThemedIconButton } from '@/components/native/button/ThemedIconButton';
 import { BusyIndicator } from '@/components/native/progress/BusyIndicator';
 import { useLikedSongs } from '@/hooks/useLikedSongs';
-import { useFetchingSong, useSessionLabel } from '@/hooks/useListenTogether';
+import { useSessionLabel, useShownSong } from '@/hooks/useListenTogether';
 import { MINI_PLAYER_HEIGHT } from '@/hooks/useMiniPlayerPlacement';
 import { getPlayedFraction, subscribePlayedFraction, usePlayer } from '@/hooks/usePlayer';
 import { usePlayerStore, useSettingsStore } from '@/store';
@@ -32,8 +32,8 @@ type Props = {
 
 /** Collapsed now-playing bar: artwork slot, title, like and play, progress line along the bottom. */
 export function MiniBar({ width, palette, onExpand }: Props) {
-  const { currentSong: playingSong, isPlaying, playbackState, togglePlayPause } = usePlayer();
-  const currentSong = useFetchingSong() ?? playingSong;
+  const { isPlaying, playbackState, togglePlayPause } = usePlayer();
+  const currentSong = useShownSong();
   const { toggleLike, isLiked } = useLikedSongs();
   const sessionLabel = useSessionLabel();
   const dynamicAtmosphere = useSettingsStore((s) => s.dynamicAtmosphere);

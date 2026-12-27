@@ -48,10 +48,6 @@ final class SessionServer {
     queue.async { self.peers[peerId]?.send(line) }
   }
 
-  func broadcast(_ line: String) {
-    queue.async { self.peers.values.forEach { $0.send(line) } }
-  }
-
   func kick(_ peerId: String) {
     queue.async { self.peers[peerId]?.closeAfterSending() }
   }
@@ -88,10 +84,11 @@ final class SessionServer {
         finishStarting(.success(Int(created.port?.rawValue ?? 0)))
       case let .failed(error):
         discard(created)
-        if port != nil {
+        if port != nil && !starting.isEmpty {
           // Taken, by another app or a session that hasn't let go of it yet
           open(port: nil)
         } else {
+          // Failed once ready: the next start listens again
           finishStarting(.failure(error))
         }
       default:

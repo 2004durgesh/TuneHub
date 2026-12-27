@@ -1,27 +1,23 @@
+import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { ThemedButton } from '@/components/native/button/ThemedButton';
 import { useDeviceName } from '@/hooks/useListenTogether';
-import { joinSession, startHosting, type RecentSession } from '@/services/listen-together';
-import { usePlayerStore, useSettingsStore } from '@/store';
+import { getRecentSession, hostOwner, joinSession, startHosting } from '@/services/listen-together';
+import { useSettingsStore } from '@/store';
+import { spacing } from '@/theme';
 
 import { Avatar } from '../shared/Avatar';
 import { NearbySection } from './NearbySection';
 import { SessionRow } from '../shared/SessionRow';
-import { SessionSwitch } from '../shared/SessionSwitch';
 import { sessionStyles } from '../shared/sessionStyles';
 
 type Props = {
-  recent: RecentSession | null;
   onJoinWithCode: () => void;
   onScanCode: () => void;
   /** Playback moved to another device: the sheet closes */
   onMoved: () => void;
 };
-
-function startSession() {
-  void startHosting(usePlayerStore.getState().currentSong);
-}
 
 function leftAgo(leftAt: number | null): string {
   if (leftAt === null) return 'Your last session';
@@ -30,7 +26,9 @@ function leftAgo(leftAt: number | null): string {
 }
 
 /** Not in a session: start one, join with a code, rejoin the last one or join one nearby */
-export function IdleSession({ recent, onJoinWithCode, onScanCode, onMoved }: Props) {
+export function IdleSession({ onJoinWithCode, onScanCode, onMoved }: Props) {
+  // Mounted afresh each time the sheet opens or a session ends
+  const [recent] = useState(getRecentSession);
   const visible = useSettingsStore((s) => s.visibleNearby);
   const setVisible = useSettingsStore((s) => s.setVisibleNearby);
   const deviceName = useDeviceName();
@@ -40,7 +38,12 @@ export function IdleSession({ recent, onJoinWithCode, onScanCode, onMoved }: Pro
       <Text style={sessionStyles.title}>Listen Together</Text>
       <Text style={sessionStyles.subtitle}>Play the same song on every phone on this Wi-Fi.</Text>
       <View style={sessionStyles.actions}>
-        <ThemedButton label="Start a session" icon="listenTogether" fill onPress={startSession} />
+        <ThemedButton
+          label="Start a session"
+          icon="listenTogether"
+          fill
+          onPress={() => void startHosting()}
+        />
         <View style={sessionStyles.row}>
           <View style={styles.half}>
             <ThemedButton
@@ -71,7 +74,7 @@ export function IdleSession({ recent, onJoinWithCode, onScanCode, onMoved }: Pro
           <View style={sessionStyles.card}>
             <SessionRow
               leading={<Avatar icon="rejoin" tone="accent" />}
-              title={`${recent.hostName}'s session`}
+              title={`${hostOwner(recent.hostName)}'s session`}
               subtitle={leftAgo(recent.leftAt)}
               trailing={
                 <ThemedButton
@@ -88,18 +91,12 @@ export function IdleSession({ recent, onJoinWithCode, onScanCode, onMoved }: Pro
 
       <NearbySection onMoved={onMoved} />
 
-      <View style={[sessionStyles.card, { marginTop: 16 }]}>
+      <View style={[sessionStyles.card, styles.visible]}>
         <SessionRow
           title="Visible to nearby TuneHub devices"
           subtitle={`Shown as ${deviceName}`}
           wrap
-          trailing={
-            <SessionSwitch
-              label="Visible to nearby TuneHub devices"
-              value={visible}
-              onValueChange={setVisible}
-            />
-          }
+          toggle={{ value: visible, onValueChange: setVisible }}
         />
       </View>
     </View>
@@ -109,5 +106,8 @@ export function IdleSession({ recent, onJoinWithCode, onScanCode, onMoved }: Pro
 const styles = StyleSheet.create({
   half: {
     flex: 1,
+  },
+  visible: {
+    marginTop: spacing.md,
   },
 });

@@ -52,9 +52,9 @@ export type GuestMessage =
   | { t: 'status'; driftMs: number | null; buffering: boolean }
   /**
    * "Play here instead": this guest plays on its own now and the host stops. When it hosts the
-   * others, they move to it at `port` (its address is the one it connected from) with `token`.
+   * others, they move to it at `hosting.port` (its address is the one it connected from) with its token.
    */
-  | { t: 'takeOver'; port?: number; token?: string }
+  | { t: 'takeOver'; hosting?: { port: number; token: string } }
   /** Move playback: an idle device plays `songs` from `positionMs` and the sender stops */
   | {
       t: 'handoff';
@@ -187,10 +187,13 @@ export function parseGuestMessage(line: string): GuestMessage | null {
         typeof message.buffering === 'boolean'
         ? { t: 'status', driftMs: message.driftMs, buffering: message.buffering }
         : null;
-    case 'takeOver':
-      return isNumber(message.port) && isString(message.token)
-        ? { t: 'takeOver', port: message.port, token: message.token }
-        : { t: 'takeOver' };
+    case 'takeOver': {
+      const { hosting } = message;
+      if (hosting === undefined) return { t: 'takeOver' };
+      return isObject(hosting) && isNumber(hosting.port) && isString(hosting.token)
+        ? { t: 'takeOver', hosting: { port: hosting.port, token: hosting.token } }
+        : null;
+    }
     case 'handoff':
       return isNumber(message.v) &&
         isString(message.from) &&

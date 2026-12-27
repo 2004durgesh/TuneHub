@@ -16,12 +16,7 @@ const SPIN = {
   to: { transform: [{ rotate: '360deg' }] },
 };
 
-export function ProgressRing({
-  progress,
-  size = 20,
-  accessibilityLabel,
-  children,
-}: ProgressRingProps) {
+export function ProgressRing({ progress, size = 20, accessibilityLabel }: ProgressRingProps) {
   const motion = useMotionAllowed();
   const spinning = progress === null;
   return (
@@ -59,11 +54,6 @@ export function ProgressRing({
           />
         </Host>
       </Animated.View>
-      {children != null && <View style={styles.center}>{children}</View>}
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  center: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
-});

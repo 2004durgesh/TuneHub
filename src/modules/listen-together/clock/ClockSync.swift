@@ -8,7 +8,6 @@ struct ClockSync {
 
   /// Add this to the guest's clock for the host's
   private(set) var offsetMs = 0.0
-  private(set) var roundTripMs = Double.infinity
 
   /// A ping sent at `t0`, received by the host at `t1`, answered at `t2` and back at `t3`
   mutating func add(t0: Double, t1: Double, t2: Double, t3: Double) {
@@ -22,6 +21,5 @@ struct ClockSync {
       return
     }
     offsetMs = offsets[best]
-    roundTripMs = roundTrips[best]
   }
 }

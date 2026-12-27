@@ -46,7 +46,11 @@ final class FileFetcher {
     songId: String,
     completion: @escaping (Result<URL?, Error>) -> Void
   ) {
-    guard FileLines.isSongId(songId), let endpointPort = UInt16(exactly: port).flatMap(NWEndpoint.Port.init(rawValue:)) else {
+    guard FileLines.isSongId(songId) else {
+      completion(.failure(ListenTogetherError.invalidSongId(songId)))
+      return
+    }
+    guard let endpointPort = UInt16(exactly: port).flatMap(NWEndpoint.Port.init(rawValue:)) else {
       completion(.failure(ListenTogetherError.invalidAddress(host, port)))
       return
     }

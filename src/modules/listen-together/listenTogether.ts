@@ -8,17 +8,32 @@ export type FoundService = {
   port?: number;
 };
 
+/** iOS's scanner card, in the app's colours (Google's scanner on Android draws its own) */
+export type ScanColors = {
+  accent: string;
+  onAccent: string;
+  surface: string;
+  text: string;
+  textSecondary: string;
+};
+
+/** A scan that didn't close: a code's text, "Type a code instead" (iOS), or no camera access (iOS) */
+export type ScanResult =
+  { kind: 'text'; text: string } | { kind: 'typeCode' } | { kind: 'cameraDenied' };
+
 type ListenTogetherEvents = {
   onServiceFound: (service: FoundService) => void;
   onServiceLost: (event: { id: string }) => void;
   onPeerJoined: (event: { peerId: string; address: string }) => void;
   onPeerLeft: (event: { peerId: string }) => void;
-  /** A JSON line from a guest (host side) or from the host (`peerId` "host") */
+  /** A JSON line from a guest, on the host's server */
   onMessage: (event: { peerId: string; line: string }) => void;
-  /** The host went away; not sent when JS disconnected */
-  onDisconnected: (event: { reason: 'lost' }) => void;
+  /** A JSON line from the host this device connected to */
+  onHostMessage: (event: { line: string }) => void;
+  /** The connection to the host dropped; not sent for `disconnect` or a connect that failed */
+  onDisconnected: () => void;
   /** The guest's best estimate of the host's clock: add `offsetMs` to `now()` for the host's */
-  onClock: (event: { offsetMs: number; roundTripMs: number }) => void;
+  onClock: (event: { offsetMs: number }) => void;
   /** A song file coming from the host, in bytes */
   onFileProgress: (event: { songId: string; received: number; total: number }) => void;
   /** iOS: whether Local Network access is off (the browser waits, denied), or back on */
@@ -28,7 +43,7 @@ type ListenTogetherEvents = {
 type ListenTogetherModule = EventEmitter<ListenTogetherEvents> & {
   /** Monotonic milliseconds, the clock all session timing uses */
   now: () => number;
-  /** Writes a line to the system log (logcat tag TuneHubLab / os_log): the sync lab's output */
+  /** Writes a line to the system log (logcat tag TuneHubLab on Android, NSLog on iOS): the sync lab's output */
   log: (line: string) => void;
   lanAddress: () => Promise<string | null>;
   /** Starts the session server on `preferredPort` (another when it's taken), or keeps it; returns its port */
@@ -37,7 +52,6 @@ type ListenTogetherModule = EventEmitter<ListenTogetherEvents> & {
   advertise: (name: string, port: number, txt: Record<string, string>) => Promise<void>;
   stopAdvertising: () => Promise<void>;
   send: (peerId: string, line: string) => void;
-  broadcast: (line: string) => void;
   kick: (peerId: string) => void;
   startBrowsing: () => Promise<void>;
   stopBrowsing: () => Promise<void>;
@@ -55,20 +69,26 @@ type ListenTogetherModule = EventEmitter<ListenTogetherEvents> & {
   /** Cancels fetches under way and deletes the fetched files but those of `keep` (song ids) */
   clearFetchedFiles: (keep: string[]) => Promise<void>;
   /**
-   * Scans a QR code with the platform's scanner (Google's on Android, VisionKit on iOS, with a card in
-   * `colors`): its text, `#type-code` for "Type a code instead" (iOS), or null when closed. Rejects
-   * where the device can't scan or the camera isn't allowed (iOS).
+   * Scans a QR code with the platform's scanner (Google's on Android, VisionKit on iOS): null when closed. Rejects
+   * where the device can't scan.
    */
-  scanCode: (colors: Record<string, string>) => Promise<string | null>;
-  /** Android: starts a local-only hotspot (asks for permission first); its network name and password */
-  startLocalHotspot: () => Promise<{ ssid: string; password: string }>;
+  scanCode: (colors: ScanColors) => Promise<ScanResult | null>;
+  /** Android: starts a local-only hotspot (asks for permission first); null without the permission */
+  startLocalHotspot: () => Promise<{ ssid: string; password: string } | null>;
+  /** Android */
   stopLocalHotspot: () => Promise<void>;
+  /** Android */
   copyText: (text: string) => Promise<void>;
 };
 
-/**
- * The native transport beside this file. Optional on purpose: an OTA can reach a binary built before it, which then
- * has no Listen Together.
- */
-export const listenTogether =
-  requireOptionalNativeModule<ListenTogetherModule>('ListenTogetherModule');
+// Optional on purpose: an OTA can reach a binary built before it, which then has no Listen Together
+const module = requireOptionalNativeModule<ListenTogetherModule>('ListenTogetherModule');
+
+/** False in builds made before Listen Together: the app hides the feature there */
+export const listenTogetherAvailable = module != null;
+
+/** The native transport beside this file */
+export function listenTogether(): ListenTogetherModule {
+  if (!module) throw new Error('Listen Together needs a newer app build');
+  return module;
+}

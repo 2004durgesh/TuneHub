@@ -19,7 +19,7 @@ import { scheduleOnRN } from 'react-native-worklets';
 import { ArtworkTransition } from '@/components/ArtworkTransition';
 import { PlayerBackdrop } from '@/components/PlayerBackdrop';
 import { useArtworkColors } from '@/hooks/useArtworkColors';
-import { useFetchingSong, useIsSessionGuest } from '@/hooks/useListenTogether';
+import { useIsSessionGuest, useShownSong } from '@/hooks/useListenTogether';
 import { MINI_PLAYER_HEIGHT, useMiniPlayerPlacement } from '@/hooks/useMiniPlayerPlacement';
 import { PerfProfiler, PerfRun } from '@/perf/perfHarness';
 import { usePlayerStore, useSettingsStore } from '@/store';
@@ -63,10 +63,7 @@ export function NowPlaying() {
 }
 
 function NowPlayingSurface() {
-  const fetchingSong = useFetchingSong();
-  const playingSong = usePlayerStore((s) => s.currentSong);
-  // A guest shows the song it's getting from the host while it comes
-  const currentSong = fetchingSong ?? playingSong;
+  const currentSong = useShownSong();
   const reducedMotion = useSettingsStore((s) => s.reducedMotion);
   const dynamicAtmosphere = useSettingsStore((s) => s.dynamicAtmosphere);
   const palette = useArtworkColors(currentSong?.artworkUrl);

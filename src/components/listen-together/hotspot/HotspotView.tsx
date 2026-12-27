@@ -3,15 +3,14 @@ import { StyleSheet, Text, View } from 'react-native';
 import { AppIcon, type IconName } from '@/components/app-icon';
 import { ThemedButton } from '@/components/native/button/ThemedButton';
 import { ThemedIconButton } from '@/components/native/button/ThemedIconButton';
-import { copyText, wifiCode, type Hotspot } from '@/services/listen-together';
-import { colors, fonts, radii, spacing, typography } from '@/theme';
+import { copyText, wifiCode } from '@/services/listen-together';
+import { colors, spacing, typography } from '@/theme';
+import type { Hotspot } from '@/types';
 
-import { QrCode } from '../shared/QrCode';
+import { QrCard } from '../shared/QrCard';
 import { sessionStyles } from '../shared/sessionStyles';
 
 type Props = { hotspot: Hotspot; onStart: () => void; onTurnOff: () => void };
-
-const QR_SIZE = 160;
 
 function CredentialRow({
   icon,
@@ -25,10 +24,10 @@ function CredentialRow({
   divider?: boolean;
 }) {
   return (
-    <View style={[styles.row, divider && styles.divider]}>
+    <View style={[sessionStyles.cardRow, divider && sessionStyles.divider]}>
       <AppIcon name={icon} size={22} color={colors.accent} />
       <View style={styles.rowText}>
-        <Text style={styles.rowLabel}>{label}</Text>
+        <Text style={sessionStyles.secondaryText}>{label}</Text>
         <Text style={styles.rowValue} selectable numberOfLines={1}>
           {value}
         </Text>
@@ -53,9 +52,7 @@ export function HotspotView({ hotspot, onStart, onTurnOff }: Props) {
         Friends scan this with their camera to join the Wi-Fi. Then they find your session under
         Nearby.
       </Text>
-      <View style={styles.qrCard}>
-        <QrCode value={wifiCode(hotspot)} size={QR_SIZE} color={colors.onAccent} />
-      </View>
+      <QrCard value={wifiCode(hotspot)} />
       <View style={[sessionStyles.card, styles.gapTop]}>
         <CredentialRow icon="wifi" label="Network" value={hotspot.ssid} divider />
         <CredentialRow icon="lock" label="Password" value={hotspot.password} />
@@ -76,38 +73,12 @@ export function HotspotView({ hotspot, onStart, onTurnOff }: Props) {
 }
 
 const styles = StyleSheet.create({
-  qrCard: {
-    alignSelf: 'center',
-    marginTop: spacing.md,
-    padding: spacing.ml,
-    borderRadius: radii.lg,
-    backgroundColor: colors.paper,
-  },
   gapTop: {
     marginTop: spacing.md,
-  },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    minHeight: 64,
-    paddingVertical: 10,
-    paddingLeft: spacing.md,
-    paddingRight: spacing.xs,
-  },
-  divider: {
-    borderBottomWidth: 1,
-    borderBottomColor: colors.surfaceHighest,
   },
   rowText: {
     flex: 1,
     gap: 2,
-  },
-  rowLabel: {
-    fontFamily: fonts.regular,
-    fontSize: 14,
-    lineHeight: 20,
-    color: colors.textSecondary,
   },
   rowValue: {
     ...typography.body,

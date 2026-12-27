@@ -27,6 +27,8 @@ final class LineConnection {
   }
 
   func start() {
+    // Not `.waiting`: a connection also waits there while iOS asks for Local Network access, and turns ready once
+    // allowed (the connect timeout bounds it)
     connection.stateUpdateHandler = { [weak self] state in
       switch state {
       case .ready:

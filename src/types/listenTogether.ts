@@ -7,14 +7,13 @@ export type SessionEndReason = 'host-ended' | 'version' | 'denied' | 'lost' | 'u
 export type NearbyDevice = {
   /** The advertised service's name, unique on the network */
   id: string;
-  deviceId: string;
   name: string;
   role: 'idle' | 'host';
   listeners: number;
   /** What a host plays, when it says */
   song: string | null;
-  address: string | null;
-  port: number | null;
+  address: string;
+  port: number;
   /** Speaks this app's session protocol */
   compatible: boolean;
 };
@@ -22,7 +21,6 @@ export type NearbyDevice = {
 /** A guest, as its host sees it */
 export type SessionPeer = {
   peerId: string;
-  deviceId: string;
   name: string;
   status: 'pending' | 'listening';
   /** How far its playback is from the host's (+ ahead), when known */
@@ -32,8 +30,14 @@ export type SessionPeer = {
 
 export type SongRequest = { id: string; song: Song; from: string };
 
-/** Everything a guest needs to join: the host's address, its port and the session's token */
-export type SessionInvite = { address: string; port: number; token: string; hostName: string };
+/** Everything a guest needs to join: the host's address, its port and the session's token (and the host's name, when known) */
+export type SessionInvite = { address: string; port: number; token: string; hostName?: string };
+
+/** As a guest: the song coming from the host's phone (the offline party), and how much of it has */
+export type FetchingSong = { song: Song; fraction: number };
+
+/** Android: the local-only Wi-Fi network this phone runs for Listen Together */
+export type Hotspot = { ssid: string; password: string };
 
 /** What the session service reports, for the session store and the toasts */
 export type SessionEvent =
