@@ -163,8 +163,7 @@ translucent Lyrics / Up next toggles, `selected`), regular 52 h or compact 44 h,
 `icon`, `shrinkToEnd` to take a row's leftover width and truncate; `ThemedIconButton`: plain / tonal / outlined / glass /
 accent / paper, circular — on iOS the SF Symbol gets a fixed frame of `size` minus SwiftUI's
 circle inset, so every symbol's circle is exactly `size`),
-`chip/` (`FilterChips`; `ActionChips`, one-tap chips spread across a row: Compose suggestion
-chips / SwiftUI capsules — the reactions), `progress/` (`ProgressRing` — Compose ring / SwiftUI
+`chip/` (`FilterChips`), `progress/` (`ProgressRing` — Compose ring / SwiftUI
 capacity `Gauge` scaled to `size`, `progress: null` spins (iOS turns a quarter arc with a CSS
 animation); `LinearProgress`; `BusyIndicator` — Compose `LoadingIndicator` / SwiftUI spinner),
 `slider/` (`SeekSlider`), `list/` (`ThemedList`),
@@ -281,6 +280,10 @@ buttons in the player and mini bar, plus rgba overlays (`glass`, `panelGlass`, `
 ## Playback model (nitro-player)
 
 - Playback is playlist-based. "Play these songs now" goes through `src/services/player` `playNow(songs, startIndex)` which manages a dedicated `__nowplaying__` queue playlist. That reserved playlist is filtered out of user-facing lists in `getAllPlaylists()`.
+  Changing it takes several native calls, so `playNow`, `loadSessionQueue`, `playNext`,
+  `addToUpNext` and `replaceUpcoming` run one after another (`inOrder` in `nitroPlayer.ts`): two at
+  once (quick taps, a Listen Together load and queue mirror) deleted the playlist the other was
+  loading ("Invalid playlist or index").
 - User playlists are persisted natively via `PlayerQueue` (see `src/services/player/playerQueue.ts`).
 - Temp queue: play-next = LIFO, up-next = FIFO. Live queue via `useQueue()` (`src/services/player/queue.ts`);
   its `fromYou` counts the temp songs, which sit right after the current one (the queue panel's
@@ -320,8 +323,8 @@ buttons in the player and mini bar, plus rgba overlays (`glass`, `panelGlass`, `
 ## Listen Together (synced playback, serverless)
 
 - Phones on the same Wi-Fi play in sync, no server. The host's player is the source of truth;
-  guests follow it, request songs (the song menu shows Request instead of Play Now / Next /
-  Queue) and send reactions. Guests can't use transport controls: `followingHost()`
+  guests follow it and request songs (the song menu shows Request instead of Play Now / Next /
+  Queue). Guests can't use transport controls: `followingHost()`
   (`src/hooks/usePlayer.ts`) blocks them with a toast. Opened from the full player's Together
   pill (`src/components/listen-together/ListenTogetherSheet.tsx`); joins also come from
   `tunehub://join?h=&p=&t=&n=` (`src/app/join.tsx`, built by `inviteLink`).
@@ -343,8 +346,7 @@ buttons in the player and mini bar, plus rgba overlays (`glass`, `panelGlass`, `
   `hotspot/`, `problems/`) and `shared/` for what several use (rows, avatar, QR code, styles).
 - Only `src/services/listen-together/` imports the module: `shared/protocol.ts` (messages,
   validation), `session/host.ts` (state on every change + 2 s heartbeat, admission, requests),
-  `session/guest.ts` (follows snapshots: seeks past 250 ms, else nudges speed 1% per 10 ms up to
-  3% until within 15 ms, learns how far ahead to seek; mirrors the host's queue — on welcome, on every `queue`, and
+  `session/guest.ts` (follows snapshots — see Sync below; mirrors the host's queue — on welcome, on every `queue`, and
   after skipping to a queued song — then checks it: songs it queued before joining (nitro can't
   clear its temporary queue) make it reload the host's queue at the same spot, so Up next is the
   host's on every phone; ends as `unreachable` without an answer in 6 s; a dropped connection or
@@ -354,13 +356,27 @@ buttons in the player and mini bar, plus rgba overlays (`glass`, `panelGlass`, `
   `subscribeSession` events; `useListenTogetherBridge` (root layout) feeds `sessionStore`, shows
   the toasts, syncs settings (`syncOffsetMs`, `deviceName`, `visibleNearby`,
   `autoAcceptRequests`) and, on start, clears native state a reload or OTA restart left behind.
+- Sync (`session/guest.ts`, measured with the lab, below): every pass compares the guest's position
+  with the host's snapshot extrapolated on the synced clock. Past 250 ms it seeks. Under that,
+  Android nudges the speed 1% per 10 ms (≤ 3%) from 6 ms until within 2 ms; iOS never changes the
+  speed — every `rate` change sets AVPlayer back 15–35 ms (`speedChangeSlips` in the player
+  service) — so it seeks once it's past 15 ms on two passes in a row, then up to 3 refinement seeks
+  while past 8 ms (a streamed song's seeks scatter about that much). Passes skip the 500 ms after a
+  seek (a half-done seek taught the lead wrong values), and the seek lead learns the first miss
+  whole, later ones 60%. `getPositionSample` takes the tightest of up to 3 reads (Android's native
+  call takes 8–20 ms, sometimes far longer) and never returns `NaN` (iOS's position once the queue
+  has ended, which made every guest drop). Results on simulators sharing the Mac's clock: iOS
+  guests 1–14 ms true error, Android drift ±3–5 ms, clock offset error 0.02–0.06 ms, guests follow
+  a host's pause / seek / skip 20–50 ms after the host's own player does.
 - Offline party: the host serves its downloads (and files it fetched as a guest) on a second
   port (`FileServer`: `GET <key> <songId>` → `OK <length>` + bytes, or `NO`; the key comes in
   `welcome.files`). A guest without the song downloaded fetches the host's copy (`FileFetcher`
   into `Caches/listen-together/<id>.m4a`, `.part` until whole) before loading it, showing
   "Getting song from X's phone…" (`sessionStore.fetching`; the player shows that song, a bar in
   place of the seek bar and a ring around play), and prefetches the next one, then re-mirrors the
-  queue so it plays the file. The host lacking it answers `NO` at once: the guest streams. Only
+  queue so it plays the file. Snapshots say whether the host has the song (`hostHasFile`) and
+  `welcome` / `queue` list the upcoming ones it has (`withFiles`), so guests only ask for those:
+  asking for a streamed song cost a round trip at every track change. Only
   the now-playing queue plays these files (`sessionFiles.ts` → `songToTrack(song, localUri)`);
   `clearFetchedFiles` keeps those the queue still holds (on join, leave and app start).
 - Errors in the sheet (`SessionProblem`): a version end shows `VersionMismatch` (Check for
@@ -390,8 +406,19 @@ buttons in the player and mini bar, plus rgba overlays (`glass`, `panelGlass`, `
 - Testing on one Mac: two iOS simulators share the Mac's network (Bonjour works). The Android
   emulator is behind NAT: it reaches an iOS host at `10.0.2.2:<port>` (not the Mac's LAN IP —
   its NAT fakes the handshake and drops the data), and an Android host is reached with
-  `adb forward tcp:<port> tcp:<port>` plus `h=127.0.0.1`. Fast Refresh of these services resets
-  their module state mid-session; reload both apps before judging a session.
+  `adb forward tcp:<port> tcp:<port>` plus `h=127.0.0.1`. A freshly installed simulator app may not
+  reach the Mac's LAN address (no Local Network access yet): simulator guests use `127.0.0.1`.
+  Fast Refresh of these services resets their module state mid-session; reload both apps before
+  judging a session.
+- Sync lab: `tunehub://lab?do=…` deep links
+  (`src/app/lab.tsx` → `src/services/lab`) drive the app, and it writes `[lab]` lines to the system
+  log natively (`writeSystemLog`, logcat tag `TuneHubLab`), so dev and release builds test the same
+  way. On in dev builds; release only with `EXPO_PUBLIC_SYNC_LAB=1`. Commands: `probe` (`ms`),
+  `host` (`song=history:N|clicks`, `at`), `join` (`h`, `p`, `t`), `leave`, `end`, `play`, `pause`,
+  `seek` (`s`), `next`, `prev`, `playhere`, `request`, `volume`, `speed`, `name`, `offset`. Send them
+  with `xcrun simctl openurl` / `adb shell am start -d`, read `[lab]` lines from `log stream` /
+  `adb logcat -s TuneHubLab`. iOS simulators share the Mac's clock, so their samples give true
+  sync error; the first lab link per iOS install asks "Open in tunehub?".
 
 ## Downloads (offline songs)
 
@@ -511,6 +538,10 @@ getStoredBundlePath(applicationContext)`, `AppDelegate.swift` returns
   quarter-resolution canvas scaled up 4×, advanced only 24×/s by a `useFrameCallback`. The old
   version (four animated circles + full-screen blur at 60 fps) cost ~90% of a core on the
   emulator; this one ~11%, static ~3%. A JS `setInterval` clock costs more (~25%), not less.
+  `AtmosphereGlow` (page headers, Home) follows the same rule: quarter resolution, drift advanced
+  `motion.drift.fps` times a second. At full resolution and 60 fps it cost Home ~64% of an
+  emulator core playing or not; now ~9% paused. Anything drawn every frame should be measured
+  (per-thread CPU over a window: `/proc/<pid>/task/*/stat` on the device).
 - Covers for the player go through `src/hooks/useArtworkImage.ts` (`loadArtworkImage` /
   `useArtworkImage`): one download + decode per URL shared by `ArtworkTransition` and
   `useArtworkColors`, and `usePlayerBridge` prefetches the up-next cover on every track change.

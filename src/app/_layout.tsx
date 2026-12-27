@@ -82,6 +82,7 @@ export default function RootLayout() {
             <Stack.Screen name="settings/playback" options={OPAQUE_HEADER} />
             <Stack.Screen name="settings/about" options={OPAQUE_HEADER} />
             <Stack.Screen name="join" options={{ animation: 'none' }} />
+            <Stack.Screen name="lab" options={{ animation: 'none', headerShown: false }} />
           </Stack>
           {/* Mini player and full player as one morphing surface above every screen. */}
           <NowPlaying />

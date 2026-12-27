@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 import { PlayerQueue, TrackPlayer } from 'react-native-nitro-player';
 import type { PlaybackState, RepeatMode, Song } from '@/types';
 import { sessionFileUri } from './sessionFiles';
@@ -162,17 +163,47 @@ export type PositionSample = {
   buffering: boolean;
 };
 
-export async function getPositionSample(now: () => number): Promise<PositionSample> {
+/**
+ * Whether changing the speed costs playback time. iOS's AVPlayer sets its time back 15–35 ms on every
+ * rate change (measured against the Mac's clock on simulators); ExoPlayer ramps the new speed in
+ * over ~300 ms instead, with no jump.
+ */
+export const speedChangeSlips = Platform.OS === 'ios';
+
+// The position is read somewhere inside the native call, so the call's span is the sample's
+// uncertainty. On iOS it's ~0.2 ms; on Android often 8–20 ms and now and then far longer, which made
+// guests chase noise. The tightest of a few reads keeps that out of the sync.
+const SAMPLE_TRIES = 3;
+const TIGHT_MS = 2;
+
+async function readPosition(now: () => number) {
   const before = now();
-  const { currentTrack, currentPosition, currentState } = await TrackPlayer.getState();
+  const { currentTrack, currentPosition, totalDuration, currentState } =
+    await TrackPlayer.getState();
   const after = now();
-  return {
+  // iOS reports NaN once the queue has ended: say where it stopped
+  const position = Number.isFinite(currentPosition)
+    ? currentPosition
+    : Number.isFinite(totalDuration)
+      ? totalDuration
+      : 0;
+  const sample: PositionSample = {
     songId: currentTrack?.id ?? null,
-    positionMs: currentPosition * 1000,
+    positionMs: position * 1000,
     atMs: (before + after) / 2,
     playing: currentState === 'playing',
     buffering: currentState === 'buffering',
   };
+  return { sample, span: after - before };
+}
+
+export async function getPositionSample(now: () => number): Promise<PositionSample> {
+  let best = await readPosition(now);
+  for (let tries = 1; tries < SAMPLE_TRIES && best.span > TIGHT_MS; tries++) {
+    const next = await readPosition(now);
+    if (next.span < best.span) best = next;
+  }
+  return best.sample;
 }
 
 /** Up to `limit` songs after the current one, in the order they'll play. */

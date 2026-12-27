@@ -196,9 +196,6 @@ function applySessionEvent(event: SessionEvent) {
     case 'requestDone':
       store.removeRequest(event.id);
       return;
-    case 'reaction':
-      showToast(`${ownerName(event.from)} ${event.emoji}`);
-      return;
     case 'nearby':
       store.upsertNearby(event.device);
       return;

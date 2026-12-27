@@ -14,6 +14,7 @@ import {
   setSessionFile,
   setSpeed,
   skipToSong,
+  speedChangeSlips,
 } from '@/services/player';
 import type { SessionEndReason, Song } from '@/types';
 import { sessionConfig } from '../shared/config';
@@ -31,14 +32,31 @@ import { emitSession } from '../shared/sessionEvents';
 
 const FOLLOW_MS = 1000;
 const STATUS_MS = 2000;
-// Further off than this, a seek; past NUDGE_MS, a slight speed change (1% per 10 ms) catches up
-// without a jump, until SETTLED_MS.
+// Further off than this, a seek; past NUDGE_MS, a slight speed change (1% per 10 ms, so it's caught
+// up by the next pass) until SETTLED_MS. Measured against the Mac's clock on simulators, the old
+// 30 / 15 ms band left guests parked anywhere within ±30 ms; samples are good to a few ms now.
 const SEEK_MS = 250;
-const NUDGE_MS = 30;
-const SETTLED_MS = 15;
+const NUDGE_MS = 6;
+const SETTLED_MS = 2;
+// Where a speed change costs time (iOS), nudging never got closer than ~30 ms: past this, two passes
+// in a row, it seeks instead. Real clocks drift a few ms a minute, so that's minutes apart.
+const SLIP_SEEK_MS = 15;
+// Right after a correction the lead has just been learned from where it landed: up to REFINES more
+// seeks close the rest (each a seek's micro-gap, but only then). Not under REFINE_MS: a streamed
+// song's seeks scatter about that much, so another seek there is as likely to land further off.
+const REFINE_MS = 8;
+const REFINES = 3;
+// The first miss is mostly this player's real seek delay: learnt whole. Later ones on a streamed song
+// scatter ±50 ms, so only part of each is learnt, which averages that out.
+const LEAD_GAIN = 0.6;
+// A seek takes a moment to land: a pass before then (a state message can start one 90 ms later) read
+// a half-done seek and taught the lead a wrong value
+const SEEK_SETTLE_MS = 500;
 // At most 3% faster or slower: inaudible with pitch kept, 30 ms caught up per second.
 const MAX_NUDGE = 0.03;
 const MAX_SEEK_LEAD_MS = 1500;
+// A player can land ahead of where it was asked to: the lead may go that far the other way
+const MIN_SEEK_LEAD_MS = -200;
 // A connection can open without the host behind it (a router or emulator NAT answering for it)
 const ANSWER_TIMEOUT_MS = 6000;
 // Three missed heartbeats: the host went quiet without closing the connection (its Wi-Fi dropped)
@@ -58,12 +76,20 @@ let speed = 1;
 // How far ahead to seek so playback lands on the host's position once the seek has taken effect
 let seekLeadMs = 0;
 let seeked = false;
+let seekedAt = 0;
+let leadLearnt = false;
+// The last pass found it this far off, where a speed change costs time (two in a row to seek)
+let offBy = 0;
+// Finer seeks still allowed after the last correction
+let refinesLeft = 0;
 let lastStatusAt = 0;
 let answerTimer: ReturnType<typeof setTimeout> | null = null;
 let joined: { host: string; port: number; token?: string } | null = null;
 // The host's song files (the offline party), and those coming from it, by song id
 let files: (FileAccess & { host: string }) | null = null;
 const fetches = new Map<string, Promise<string | null>>();
+// Songs the host can serve; null from a host that doesn't say (an older build), so ask for any
+let hostFiles: Set<string> | null = null;
 // The song the player waits for while it comes from the host
 let shownFetch: Song | null = null;
 // Moving to a guest who took the session over: the old host closing the connection isn't a loss
@@ -98,6 +124,7 @@ export async function join(target: {
   upcoming = [];
   offsetMs = null;
   seekLeadMs = 0;
+  leadLearnt = false;
   joined = { host: target.host, port: target.port, token: target.token };
   emitSession({ type: 'joining', hostName, listeners: target.listeners });
   void native().clearFetchedFiles(getNowPlayingSongIds());
@@ -161,6 +188,7 @@ export async function handOver(hosting: { port: number; token: string } | null) 
   );
   forgetSession();
   files = null;
+  hostFiles = null;
   forgetSessionFiles();
   await new Promise<void>((resolve) => {
     handingOver = resolve;
@@ -186,16 +214,12 @@ export async function requestSong(song: Song) {
   if (active) native().sendToHost(encode({ t: 'request', song }));
 }
 
-export function react(emoji: string) {
-  if (!active) return;
-  native().sendToHost(encode({ t: 'reaction', emoji }));
-  emitSession({ type: 'reaction', from: sessionConfig.deviceName, emoji });
-}
-
 export function onHostLine(line: string) {
-  const message = parseHostMessage(line);
-  if (!active || !message) return;
+  if (!active) return;
+  // Any line shows the host is there, even one this version can't read
   lastHeardAt = Date.now();
+  const message = parseHostMessage(line);
+  if (!message) return;
   switch (message.t) {
     case 'welcome':
       answered();
@@ -203,6 +227,8 @@ export function onHostLine(line: string) {
       state = message.state;
       upcoming = message.upcoming;
       files = message.files && joined ? { ...message.files, host: joined.host } : null;
+      hostFiles = message.withFiles ? new Set(message.withFiles) : null;
+      noteHostFile(message.state);
       // Let in from Nearby without one: with it, a reconnect or Rejoin needn't ask again
       if (joined && message.token) joined.token = message.token;
       if (joined) {
@@ -234,16 +260,18 @@ export function onHostLine(line: string) {
       // A heartbeat can overtake a change sent just before it
       if (state && message.state.seq <= state.seq) return;
       state = message.state;
+      noteHostFile(state);
       emitListeners(state);
       void follow();
       return;
     case 'queue':
       upcoming = message.upcoming;
+      if (message.withFiles) {
+        const current = state?.song && hostFiles?.has(state.song.id) ? [state.song.id] : [];
+        hostFiles = new Set([...current, ...message.withFiles]);
+      }
       void mirrorQueue().catch(() => {});
       prefetchNext();
-      return;
-    case 'reaction':
-      emitSession({ type: 'reaction', from: message.from, emoji: message.emoji });
       return;
     case 'ended':
       void end(message.reason);
@@ -264,6 +292,7 @@ async function moveTo(next: Extract<HostMessage, { t: 'migrate' }>) {
   // Another host, another clock
   offsetMs = null;
   files = null;
+  hostFiles = null;
   hostName = next.hostName;
   joined = { host: next.host, port: next.port, token: next.token };
   emitSession({ type: 'migrated', hostName: next.hostName });
@@ -276,7 +305,13 @@ async function moveTo(next: Extract<HostMessage, { t: 'migrate' }>) {
 // playing on, before the session counts as lost.
 async function reconnect() {
   if (!active || moving || reconnecting || !joined) return;
+  // Dropped before the host ever answered: nothing to get back to
+  if (!state) {
+    await end('unreachable');
+    return;
+  }
   reconnecting = true;
+  answered();
   if (follower) clearInterval(follower);
   follower = null;
   state = null;
@@ -349,7 +384,17 @@ function hostCopy(song: Song): Promise<string | null> {
 }
 
 const needsHostCopy = (song: Song) =>
-  files !== null && !localSongUri(song.id) && !sessionFileUri(song.id);
+  files !== null &&
+  (hostFiles === null || hostFiles.has(song.id)) &&
+  !localSongUri(song.id) &&
+  !sessionFileUri(song.id);
+
+function noteHostFile(snapshot: PlaybackSnapshot) {
+  if (!snapshot.song || snapshot.hostHasFile === undefined) return;
+  hostFiles ??= new Set();
+  if (snapshot.hostHasFile) hostFiles.add(snapshot.song.id);
+  else hostFiles.delete(snapshot.song.id);
+}
 
 // The next song, ahead of time: once it's here the queue plays the file, so the change is instant.
 function prefetchNext() {
@@ -391,6 +436,7 @@ async function stop() {
   if (follower) clearInterval(follower);
   follower = null;
   files = null;
+  hostFiles = null;
   forgetSessionFiles();
   showFetch(null);
   await native().disconnect();
@@ -451,17 +497,41 @@ async function followOnce(snapshot: PlaybackSnapshot) {
     report(null, true);
     return;
   }
+  if (seeked && sample.atMs - seekedAt < SEEK_SETTLE_MS) return;
   const drift = sample.positionMs - targetAt(snapshot, sample.atMs + (offsetMs ?? 0));
+  const justSeeked = seeked;
   if (seeked) {
     // The seek before this one landed `drift` off: aim that much further next time
     seeked = false;
-    seekLeadMs = Math.min(Math.max(seekLeadMs - drift, 0), MAX_SEEK_LEAD_MS);
+    seekLeadMs = Math.min(
+      Math.max(seekLeadMs - drift * (leadLearnt ? LEAD_GAIN : 1), MIN_SEEK_LEAD_MS),
+      MAX_SEEK_LEAD_MS,
+    );
+    leadLearnt = true;
   }
   report(drift, false);
   if (!sample.playing || Math.abs(drift) > SEEK_MS) {
     await setPlaybackSpeed(1);
     await seekToHost(snapshot);
+    refinesLeft = REFINES;
     if (!sample.playing) await play();
+    return;
+  }
+  if (speedChangeSlips) {
+    if (justSeeked && refinesLeft > 0 && Math.abs(drift) > REFINE_MS) {
+      refinesLeft -= 1;
+      await seekToHost(snapshot);
+      return;
+    }
+    refinesLeft = 0;
+    const off = Math.abs(drift) > SLIP_SEEK_MS ? Math.sign(drift) : 0;
+    if (off !== 0 && off === offBy) {
+      offBy = 0;
+      refinesLeft = REFINES;
+      await seekToHost(snapshot);
+      return;
+    }
+    offBy = off;
     return;
   }
   // Starts past NUDGE_MS, then keeps on until SETTLED_MS, so it doesn't stop short of in sync
@@ -499,12 +569,15 @@ async function load(song: Song, snapshot: PlaybackSnapshot) {
     await loadSessionQueue([song, ...rest], 0, start, target.playing);
   }
   seeked = true;
+  seekedAt = native().now();
+  refinesLeft = REFINES;
   prefetchNext();
 }
 
 async function seekToHost(snapshot: PlaybackSnapshot) {
   await seek(Math.max(targetAt(snapshot, hostNow()) + seekLeadMs, 0) / 1000);
   seeked = true;
+  seekedAt = native().now();
 }
 
 // After the current song, the host's queue: Up next reads the same on every phone and the next
@@ -523,6 +596,7 @@ async function mirrorQueue() {
   const at = await getPositionSample(native().now);
   await loadSessionQueue([song, ...rest], 0, at.positionMs / 1000, at.playing);
   seeked = true;
+  seekedAt = native().now();
 }
 
 const sameSongs = (a: Song[], b: Song[]) =>

@@ -15,6 +15,8 @@ export type PlaybackSnapshot = {
   seq: number;
   /** Guests listening, this one included */
   listeners?: number;
+  /** The host can serve this song's file (the offline party) */
+  hostHasFile?: boolean;
 };
 
 /** The reasons a host ends a guest's session (the others are the guest's own: lost, unreachable) */
@@ -30,13 +32,14 @@ export type HostMessage =
       state: PlaybackSnapshot;
       upcoming: Song[];
       files?: FileAccess;
+      /** Of `upcoming`, the songs whose files the host can serve */
+      withFiles?: string[];
       /** The session's token, so a guest let in from Nearby can reconnect without asking */
       token?: string;
     }
   | { t: 'pending' }
   | { t: 'state'; state: PlaybackSnapshot }
-  | { t: 'queue'; upcoming: Song[] }
-  | { t: 'reaction'; from: string; emoji: string }
+  | { t: 'queue'; upcoming: Song[]; withFiles?: string[] }
   | { t: 'ended'; reason: EndReason }
   /** A guest took the session over: join it, at `host`:`port` with `token` */
   | { t: 'migrate'; host: string; port: number; token: string; hostName: string }
@@ -46,7 +49,6 @@ export type HostMessage =
 export type GuestMessage =
   | { t: 'hello'; v: number; deviceId: string; name: string; token?: string }
   | { t: 'request'; song: Song }
-  | { t: 'reaction'; emoji: string }
   | { t: 'status'; driftMs: number | null; buffering: boolean }
   /**
    * "Play here instead": this guest plays on its own now and the host stops. When it hosts the
@@ -87,6 +89,9 @@ function isSong(value: unknown): value is Song {
 
 const isSongs = (value: unknown): value is Song[] => Array.isArray(value) && value.every(isSong);
 
+const songIds = (value: unknown): string[] | undefined =>
+  Array.isArray(value) && value.every(isString) ? value : undefined;
+
 function isFileAccess(value: unknown): value is FileAccess {
   return isObject(value) && isNumber(value.port) && isString(value.key);
 }
@@ -99,7 +104,8 @@ function isSnapshot(value: unknown): value is PlaybackSnapshot {
     isNumber(value.atMs) &&
     typeof value.playing === 'boolean' &&
     isNumber(value.seq) &&
-    (value.listeners === undefined || isNumber(value.listeners))
+    (value.listeners === undefined || isNumber(value.listeners)) &&
+    (value.hostHasFile === undefined || typeof value.hostHasFile === 'boolean')
   );
 }
 
@@ -123,6 +129,7 @@ export function parseHostMessage(line: string): HostMessage | null {
             state: message.state,
             upcoming: message.upcoming,
             files: isFileAccess(message.files) ? message.files : undefined,
+            withFiles: songIds(message.withFiles),
             token: isString(message.token) ? message.token : undefined,
           }
         : null;
@@ -131,10 +138,8 @@ export function parseHostMessage(line: string): HostMessage | null {
     case 'state':
       return isSnapshot(message.state) ? { t: 'state', state: message.state } : null;
     case 'queue':
-      return isSongs(message.upcoming) ? { t: 'queue', upcoming: message.upcoming } : null;
-    case 'reaction':
-      return isString(message.from) && isString(message.emoji)
-        ? { t: 'reaction', from: message.from, emoji: message.emoji }
+      return isSongs(message.upcoming)
+        ? { t: 'queue', upcoming: message.upcoming, withFiles: songIds(message.withFiles) }
         : null;
     case 'ended':
       return message.reason === 'host-ended' ||
@@ -177,8 +182,6 @@ export function parseGuestMessage(line: string): GuestMessage | null {
         : null;
     case 'request':
       return isSong(message.song) ? { t: 'request', song: message.song } : null;
-    case 'reaction':
-      return isString(message.emoji) ? { t: 'reaction', emoji: message.emoji.slice(0, 8) } : null;
     case 'status':
       return (message.driftMs === null || isNumber(message.driftMs)) &&
         typeof message.buffering === 'boolean'

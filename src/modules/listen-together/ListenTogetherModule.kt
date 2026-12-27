@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.net.Uri
+import android.util.Log
 import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.functions.Coroutine
 import expo.modules.kotlin.modules.Module
@@ -46,6 +47,9 @@ class ListenTogetherModule : Module() {
     )
 
     Function("now") { MonotonicClock.nowMs() }
+
+    // The sync lab's lines, for `adb logcat -s TuneHubLab` in any build
+    Function("log") { line: String -> Log.i(LAB_LOG_TAG, line) }
 
     // Lists network interfaces, so off the JS thread
     AsyncFunction("lanAddress") { LanAddress.current() }
@@ -116,6 +120,10 @@ class ListenTogetherModule : Module() {
       if (hotspotHolder.isInitialized()) hotspot.stop()
       if (fetcherHolder.isInitialized()) fetcher.cancelAll()
     }
+  }
+
+  private companion object {
+    const val LAB_LOG_TAG = "TuneHubLab"
   }
 
   private fun fileAt(uri: String) = File(requireNotNull(Uri.parse(uri).path) { "Not a file: $uri" })

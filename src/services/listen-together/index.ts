@@ -174,14 +174,17 @@ export async function scanForInvite(
   return inviteFromLink(text) ?? 'other';
 }
 
+/** The session's clock (monotonic ms): what positions and clock sync are timed by */
+export const sessionNow = (): number => (listenTogether ? listenTogether.now() : performance.now());
+
+/** A line in the system log, which any build keeps (the sync lab's output) */
+export function writeSystemLog(line: string) {
+  listenTogether?.log(line);
+}
+
 /** This device's address on the local network, for reading a typed join code */
 export async function ownLanAddress(): Promise<string | null> {
   return listenTogether ? listenTogether.lanAddress() : null;
-}
-
-export function sendReaction(emoji: string) {
-  if (host.isHosting()) host.react(emoji);
-  else guest.react(emoji);
 }
 
 /** Looks for TuneHub devices on the Wi-Fi until `stopNearby` */

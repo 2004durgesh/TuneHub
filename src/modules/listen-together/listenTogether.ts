@@ -28,6 +28,8 @@ type ListenTogetherEvents = {
 type ListenTogetherModule = EventEmitter<ListenTogetherEvents> & {
   /** Monotonic milliseconds, the clock all session timing uses */
   now: () => number;
+  /** Writes a line to the system log (logcat tag TuneHubLab / os_log): the sync lab's output */
+  log: (line: string) => void;
   lanAddress: () => Promise<string | null>;
   /** Starts the session server on `preferredPort` (another when it's taken), or keeps it; returns its port */
   startServer: (preferredPort: number) => Promise<number>;

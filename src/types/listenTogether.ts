@@ -51,7 +51,6 @@ export type SessionEvent =
   | { type: 'peerLeft'; peerId: string }
   | { type: 'request'; request: SongRequest; accepted: boolean }
   | { type: 'requestDone'; id: string }
-  | { type: 'reaction'; from: string; emoji: string }
   | { type: 'nearby'; device: NearbyDevice }
   | { type: 'nearbyLost'; id: string }
   | { type: 'sync'; driftMs: number | null }

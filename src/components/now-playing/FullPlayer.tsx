@@ -7,7 +7,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AddToPlaylistSheet } from '@/components/AddToPlaylistSheet';
 import { AppIcon } from '@/components/app-icon';
 import { ListenTogetherSheet } from '@/components/listen-together/ListenTogetherSheet';
-import { REACTION_BAR_HEIGHT, ReactionBar } from '@/components/listen-together/guest/ReactionBar';
 import { ThemedButton } from '@/components/native/button/ThemedButton';
 import { ThemedIconButton } from '@/components/native/button/ThemedIconButton';
 import { LinearProgress } from '@/components/native/progress/LinearProgress';
@@ -48,9 +47,9 @@ export type Panel = 'lyrics' | 'queue' | null;
 export function fullArtworkTop(insetTop: number): number {
   return insetTop + spacing.xs + HEADER_HEIGHT + spacing.lg;
 }
-// A guest's caption and reactions under the controls: the artwork gives up their height, so the
-// Lyrics / Up next row stays where it is
-const GUEST_ROWS = typography.metadata.lineHeight + spacing.sm + REACTION_BAR_HEIGHT;
+// A guest's caption under the controls: the artwork gives up its height, so the Lyrics / Up next row
+// stays where it is
+const GUEST_ROWS = typography.metadata.lineHeight;
 
 export function fullArtworkSize(width: number, guest = false): number {
   return width - SIDE_PADDING * 2 - (guest ? spacing.sm + GUEST_ROWS : 0);
@@ -381,7 +380,6 @@ export function FullPlayer({
           <Text style={[styles.guestCaption, { color: tones.secondaryText }]}>
             {guestOf} controls playback · volume is yours
           </Text>
-          <ReactionBar glass />
         </View>
       )}
 

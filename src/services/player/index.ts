@@ -21,6 +21,7 @@ export {
   getUpcomingSongs,
   skipToSong,
   getNowPlayingSongIds,
+  speedChangeSlips,
 } from './nitroPlayer';
 export { setSessionFile, forgetSessionFiles, sessionFileUri } from './sessionFiles';
 export type { RestoredPlayback, PositionSample } from './nitroPlayer';

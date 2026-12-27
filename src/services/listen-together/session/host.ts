@@ -1,9 +1,10 @@
 import { listenTogether } from '@/modules/listen-together/listenTogether';
-import { downloadsDirectoryUri } from '@/services/downloads';
+import { downloadsDirectoryUri, localSongUri } from '@/services/downloads';
 import {
   addToUpNext,
   getPositionSample,
   getUpcomingSongs,
+  sessionFileUri,
   subscribePlayback,
 } from '@/services/player';
 import type { SessionInvite, SessionPeer, Song, SongRequest } from '@/types';
@@ -153,9 +154,6 @@ export function onGuestLine(peerId: string, line: string) {
     case 'request':
       if (guest.admitted) receiveRequest(guest, message.song);
       return;
-    case 'reaction':
-      if (guest.admitted) relayReaction(guest.name, message.emoji, peerId);
-      return;
     case 'status':
       if (!guest.admitted) return;
       guest.driftMs = message.driftMs;
@@ -203,6 +201,7 @@ export async function allow(peerId: string) {
     state,
     upcoming,
     files: files ?? undefined,
+    withFiles: servable(upcoming),
     token,
   });
   void readvertise();
@@ -223,11 +222,6 @@ export async function acceptRequest(id: string) {
 
 export function dismissRequest(id: string) {
   if (requests.delete(id)) emitSession({ type: 'requestDone', id });
-}
-
-/** The host's own reaction, shown on every guest */
-export function react(emoji: string) {
-  relayReaction(sessionConfig.deviceName, emoji);
 }
 
 function greet(guest: Guest, version: number, id: string, name: string, invite?: string) {
@@ -268,14 +262,6 @@ function receiveRequest(guest: Guest, song: Song) {
   emitSession({ type: 'request', request, accepted: false });
 }
 
-function relayReaction(from: string, emoji: string, exceptPeerId?: string) {
-  const line = encode({ t: 'reaction', from, emoji });
-  guests.forEach((guest, peerId) => {
-    if (guest.admitted && peerId !== exceptPeerId) native().send(peerId, line);
-  });
-  emitSession({ type: 'reaction', from, emoji });
-}
-
 async function snapshot(): Promise<PlaybackSnapshot> {
   const sample = await getPositionSample(native().now);
   seq += 1;
@@ -286,8 +272,17 @@ async function snapshot(): Promise<PlaybackSnapshot> {
     playing: sample.playing,
     seq,
     listeners: [...guests.values()].filter((guest) => guest.admitted).length,
+    hostHasFile: current ? canServe(current.id) : false,
   };
 }
+
+// What the file server has: downloads, and files this device got from a host before taking over.
+// Guests ask only for these, so a song the host streams costs them no round trip at a track change.
+const canServe = (songId: string) =>
+  files !== null && (localSongUri(songId) !== null || sessionFileUri(songId) !== null);
+
+const servable = (songs: Song[]) =>
+  songs.filter((song) => canServe(song.id)).map((song) => song.id);
 
 async function sendState() {
   if (!active || !hasListeners()) return;
@@ -300,7 +295,7 @@ async function sendQueue() {
   const key = upcoming.map((song) => song.id).join(',');
   if (key === upcomingKey) return;
   upcomingKey = key;
-  sendAll({ t: 'queue', upcoming });
+  sendAll({ t: 'queue', upcoming, withFiles: servable(upcoming) });
 }
 
 function readvertise() {

@@ -30,6 +30,9 @@ final class ListenTogetherModule: Module {
 
     Function("now") { MonotonicClock.nowMs() }
 
+    // The sync lab's lines, for the system log in any build
+    Function("log") { (line: String) in NSLog("%@", line) }
+
     // Lists network interfaces, so off the JS thread
     AsyncFunction("lanAddress") { LanAddress.current() }
 

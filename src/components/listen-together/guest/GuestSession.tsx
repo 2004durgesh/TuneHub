@@ -8,7 +8,6 @@ import { usePlayerStore, useSessionStore, useSettingsStore } from '@/store';
 import { colors, fonts, radii, spacing, tabularNums, typography } from '@/theme';
 
 import { Avatar } from '../shared/Avatar';
-import { ReactionBar } from './ReactionBar';
 import { SessionRow } from '../shared/SessionRow';
 import { SyncChip } from '../shared/SyncChip';
 import { sessionStyles } from '../shared/sessionStyles';
@@ -84,9 +83,6 @@ export function GuestSession() {
           <Text style={styles.scaleText}>+300 ms</Text>
         </View>
       </View>
-
-      <Text style={sessionStyles.sectionLabel}>React</Text>
-      <ReactionBar />
 
       <View style={[sessionStyles.row, styles.buttons]}>
         <View style={styles.playHere}>
