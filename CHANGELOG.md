@@ -1,5 +1,25 @@
 # Changelog
 
+## [1.4.0](https://github.com/2004durgesh/TuneHub/compare/v1.3.0...v1.4.0) (2026-12-27)
+
+### Features
+
+- listen together error states, silent reconnect, local network panel and paused mini bar ([1eeb0f0](https://github.com/2004durgesh/TuneHub/commit/1eeb0f0f265858263405779e730429509f6f5824))
+- listen together hosting view with pinned header, accent code dot and session icons ([f7d6180](https://github.com/2004durgesh/TuneHub/commit/f7d6180d8591c24c25088060fd945c8d1d8b0634))
+- listen together no wi-fi, hotspots, code errors and the ios scanner card ([367f68c](https://github.com/2004durgesh/TuneHub/commit/367f68ca3c37402dd202ccf203fb299d548950de))
+- listen together offline party, play here instead, synced up next and live nearby updates ([d0e3119](https://github.com/2004durgesh/TuneHub/commit/d0e31192ecaca1c1850ba1f1c729344a4301a4aa))
+- listen together scan code, move playback, board-matched join with code and sheet fixes ([f035625](https://github.com/2004durgesh/TuneHub/commit/f035625bdef2dba9de3b5e6eea4222c6860a419c))
+- listen together sync tuning, sync lab deep links, faster home glow and no reactions ([af481c2](https://github.com/2004durgesh/TuneHub/commit/af481c2141681443a62995af548cebb84c5dce89))
+- listen together synced playback over wi-fi with native sockets, bonjour and clock sync ([9ae5e41](https://github.com/2004durgesh/TuneHub/commit/9ae5e414f170cae7b155fa56e46462db8b2cb30a))
+- listen together ui from the canvas with qr, join code, rejoin and guest player controls ([7bca314](https://github.com/2004durgesh/TuneHub/commit/7bca3147e74366e570474f0d9e7e69f60ea7c32b))
+- native dark theme from palette, material alerts, native headers and full-width ios buttons ([59daeec](https://github.com/2004durgesh/TuneHub/commit/59daeec4592a5029badcd63611c755957a1f6dd6))
+- native ios headers with soft edge, header actions, glass sheets, search focus, downloads list ([2240151](https://github.com/2004durgesh/TuneHub/commit/2240151a00c54c387bee69bd5f6d8132c0721d9b))
+- night raga wave app icon and native launch animation drawn before js loads ([2fcfdb2](https://github.com/2004durgesh/TuneHub/commit/2fcfdb277f68ea5981d7dcafb5a34564a668462c))
+
+### Bug Fixes
+
+- keep playing song on shuffle, truncate android rows, contrast mini progress line ([2960d4d](https://github.com/2004durgesh/TuneHub/commit/2960d4d4af1d18ba23c669eb92034b5be254c9e3))
+
 ## [1.3.0](https://github.com/2004durgesh/TuneHub/compare/v1.2.1...v1.3.0) (2026-12-11)
 
 ### Features
